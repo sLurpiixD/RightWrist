@@ -219,7 +219,7 @@ namespace head_control
             dgvServoConfig.Columns.Add("Index", "#");
             dgvServoConfig.Columns.Add("Name", "Servo");
             dgvServoConfig.Columns.Add("Axis", "Axis");
-            dgvServoConfig.Columns.Add("Pin", "Pin");
+            dgvServoConfig.Columns.Add("Pin", "ESP / Mega");
             dgvServoConfig.Columns.Add("Min", "Min");
             dgvServoConfig.Columns.Add("Max", "Max");
             dgvServoConfig.Columns.Add("Neutral", "Neutral");
@@ -239,7 +239,7 @@ namespace head_control
                 int servoIndex = _profile.ActiveServoIndices[i];
                 ServoConfig c = RobotConfig.Servos[servoIndex];
                 int row = dgvServoConfig.Rows.Add(
-                    c.Index, c.Name, c.Axis, c.Pin, c.Min, c.Max, c.Neutral,
+                    c.Index, c.Name, c.Axis, (servoIndex == (int)ServoIndex.RWristPitch ? "4" : "5") + " / " + c.Pin, c.Min, c.Max, c.Neutral,
                     c.TposeAngle, c.Invert, c.SpeedDegPerSec, c.AccelDegPerSec2,
                     c.TauMs, c.DeadbandDeg, c.ZeroOffset, string.Empty, string.Empty, string.Empty);
                 dgvServoConfig.Rows[row].Cells[0].ReadOnly = true;
@@ -722,6 +722,7 @@ namespace head_control
 
         private void SendTimer_Tick(object sender, EventArgs e)
         {
+            if (_serial.IsOpen) lblSerialStatus.Text = _serial.Status;
             if (_serial.IsOpen && _outputEnabled)
                 _serial.EnqueueAngles(BuildOutputAngles(), ++_sequence, _scope);
         }

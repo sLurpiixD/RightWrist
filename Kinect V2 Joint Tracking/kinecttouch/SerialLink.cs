@@ -49,8 +49,8 @@ namespace head_control
                 SerialPort port = new SerialPort(portName, baud, Parity.None, 8, StopBits.One);
                 port.WriteTimeout = 200;
                 port.ReadTimeout = 200;
-                port.DtrEnable = true;
-                port.RtsEnable = true;
+                port.DtrEnable = false;
+                port.RtsEnable = false;
                 port.Open();
 
                 lock (_sync)
@@ -177,37 +177,56 @@ namespace head_control
 
         private void WriterLoop()
         {
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            long nextProbe = 0;
+            long lastReply = -1;
+            string reply = "";
+            string pending = "";
+            int sent = 0;
             while (_running)
             {
-                _signal.WaitOne();
-                while (_running)
+                _signal.WaitOne(100);
+                lock (_sync)
                 {
-                    string line = null;
-                    lock (_sync)
-                    {
-                        if (_queue.Count > 0)
-                            line = _queue.Dequeue();
-                    }
-                    if (line == null)
-                        break;
-
+                    if (!_running || _port == null || !_port.IsOpen) continue;
                     try
                     {
-                        lock (_sync)
+                        while (_queue.Count > 0)
                         {
-                            if (_port != null && _port.IsOpen)
-                                _port.Write(line);
+                            string line = _queue.Dequeue();
+                            _port.Write(line);
+                            if (line.StartsWith("<A,")) sent++;
                         }
+                        if (timer.ElapsedMilliseconds >= nextProbe)
+                        {
+                            _port.Write("<WRIST?>\n");
+                            nextProbe = timer.ElapsedMilliseconds + 1000;
+                        }
+                        pending += _port.ReadExisting();
+                        int end;
+                        while ((end = pending.IndexOf('\n')) >= 0)
+                        {
+                            string line = pending.Substring(0, end).TrimEnd('\r');
+                            pending = pending.Substring(end + 1);
+                            if (line == "WRIST IDLE" || line == "WRIST TIMEOUT" || line == "WRIST PWM ERROR" ||
+                                line.StartsWith("WRIST RX P", StringComparison.Ordinal))
+                            {
+                                reply = line;
+                                lastReply = timer.ElapsedMilliseconds;
+                            }
+                        }
+                        if (pending.Length > 128) pending = "";
+                        bool fresh = lastReply >= 0 && timer.ElapsedMilliseconds - lastReply < 3000;
+                        _status = _port.PortName + " TX " + sent + " | " +
+                            (fresh ? reply : "Awaiting wrist reply");
                     }
                     catch (Exception ex)
                     {
-                        lock (_sync)
-                            _status = "Write error: " + ex.Message;
+                        _status = "Serial error: " + ex.Message;
                     }
                 }
             }
         }
-
         private static int ClampInt(float value, int min, int max)
         {
             int v = (int)Math.Round(value);
