@@ -26,6 +26,11 @@ namespace head_control
         private Label _headerSensor;
         private Panel _statusRail;
         private Panel _benchNotes;
+        private CheckBox _manualMode;
+        private TextBox _manualPitch;
+        private TextBox _manualYaw;
+        private Button _manualMove;
+        private float[] _manualTarget;
         private Panel _tabStripFiller;
         private Panel _bottomEdge;
         private ComboBox _uiRateCombo;
@@ -929,20 +934,36 @@ namespace head_control
             _benchNotes.Paint += BenchNotesPaint;
             tabPage2.Controls.Add(_benchNotes);
 
-            Label title = new Label();
-            title.AutoSize = true;
-            title.BackColor = Color.Transparent;
-            title.Font = Display(12f);
-            title.ForeColor = Bone;
-            title.Location = new Point(18, 14);
-            title.Text = "Bench notes";
-            _benchNotes.Controls.Add(title);
-
-            AddBenchNote("Run one demo EXE at a time. The Arduino applies the last valid packet.", 44);
-            AddBenchNote("Servo power is external. Keep a common ground with the Arduino.", 98);
-            AddBenchNote("0 degrees is neutral. E-stop returns only the active channels to neutral.", 152);
+            _manualMode = new CheckBox { Text = "Manual servo calibration", AutoSize = true,
+                Location = new Point(18, 12), ForeColor = Bone, Font = BodySemi(10f) };
+            _benchNotes.Controls.Add(_manualMode);
+            _manualPitch = CreateAngleInput("Pitch (deg)", 18);
+            _manualYaw = CreateAngleInput("Yaw (deg)", 160);
+            _manualMove = new Button { Text = "Move and hold", Location = new Point(310, 62),
+                Size = new Size(195, 32), Enabled = false };
+            StyleAccentButton(_manualMove, Mint);
+            _benchNotes.Controls.Add(_manualMove);
+            _manualMode.CheckedChanged += delegate
+            {
+                _manualTarget = null;
+                chkOutput.Checked = false;
+                chkOutput.Enabled = !_manualMode.Checked;
+                _manualPitch.Enabled = _manualYaw.Enabled = _manualMove.Enabled = _manualMode.Checked;
+            };
+            _manualMove.Click += ApplyManualPosition;
+            AddBenchNote("Enter both physical servo angles. E-stop returns the wrist to neutral.", 106);
+            AddBenchNote("Use external servo power and a common ground. Ending manual output starts the controller watchdog.", 158);
         }
 
+        private TextBox CreateAngleInput(string caption, int x)
+        {
+            _benchNotes.Controls.Add(new Label { Text = caption, AutoSize = true,
+                ForeColor = Bone, Font = Body(9f), Location = new Point(x, 44) });
+            TextBox box = new TextBox { Location = new Point(x, 69), Width = 115,
+                Enabled = false, BackColor = Ink, ForeColor = Bone, Font = Telemetry(10f) };
+            _benchNotes.Controls.Add(box);
+            return box;
+        }
         private void AddBenchNote(string text, int y)
         {
             Label label = new Label();

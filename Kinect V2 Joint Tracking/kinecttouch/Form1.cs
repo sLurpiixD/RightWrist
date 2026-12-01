@@ -723,8 +723,38 @@ namespace head_control
         private void SendTimer_Tick(object sender, EventArgs e)
         {
             if (_serial.IsOpen) lblSerialStatus.Text = _serial.Status;
-            if (_serial.IsOpen && _outputEnabled)
+            if (_serial.IsOpen && _manualTarget != null)
+                _serial.EnqueueAngles(_manualTarget, ++_sequence, _scope);
+            else if (_serial.IsOpen && _outputEnabled)
                 _serial.EnqueueAngles(BuildOutputAngles(), ++_sequence, _scope);
+        }
+
+        private void ApplyManualPosition(object sender, EventArgs e)
+        {
+            if (!_manualMode.Checked) return;
+            if (!_serial.IsOpen)
+            {
+                MessageBox.Show(this, "Connect the wrist controller first.", "Servo calibration");
+                return;
+            }
+            float[] target = new float[RobotConfig.ServoCount];
+            foreach (int index in _profile.ActiveServoIndices)
+            {
+                ServoConfig servo = RobotConfig.Servos[index];
+                TextBox input = index == (int)ServoIndex.RWristPitch ? _manualPitch : _manualYaw;
+                int angle;
+                double min = Math.Max(0, Math.Ceiling(servo.Min));
+                double max = Math.Min(180, Math.Floor(servo.Max));
+                if (!int.TryParse(input.Text, out angle) || angle < min || angle > max)
+                {
+                    MessageBox.Show(this, string.Format("Enter a whole number from {0} to {1} for {2}.",
+                        min, max, servo.Name), "Servo calibration");
+                    input.Focus();
+                    return;
+                }
+                target[index] = angle;
+            }
+            _manualTarget = target;
         }
 
         private float[] BuildOutputAngles()
@@ -748,12 +778,14 @@ namespace head_control
             int baud;
             if (!int.TryParse(cmbBaud.Text, out baud))
                 baud = RobotConfig.DefaultBaud;
+            if (_manualMode != null) _manualMode.Checked = false;
             _serial.Connect(cmbPort.Text, baud);
             lblSerialStatus.Text = _serial.Status;
         }
 
         private void btnDisconnect_Click(object sender, EventArgs e)
         {
+            if (_manualMode != null) _manualMode.Checked = false;
             _serial.Disconnect();
             lblSerialStatus.Text = _serial.Status;
         }
@@ -782,6 +814,7 @@ namespace head_control
 
         private void btnEstop_Click(object sender, EventArgs e)
         {
+            if (_manualMode != null) _manualMode.Checked = false;
             _outputEnabled = false;
             chkOutput.Checked = false;
             _angles = IkSolver.NeutralAngles();
