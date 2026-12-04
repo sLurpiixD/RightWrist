@@ -30,6 +30,7 @@ namespace head_control
         private TextBox _manualPitch;
         private TextBox _manualYaw;
         private Button _manualMove;
+        private Button _setStraight;
         private float[] _manualTarget;
         private Panel _tabStripFiller;
         private Panel _bottomEdge;
@@ -358,7 +359,7 @@ namespace head_control
             labelPositionsTitle.Font = Display(15f);
             labelPositionsTitle.ForeColor = Amber;
 
-            labelAnglesTitle.Text = "Servo angles (deg)";
+            labelAnglesTitle.Text = "Wrist angles (deg)";
             labelAnglesTitle.Font = Display(15f);
             labelAnglesTitle.ForeColor = Mint;
 
@@ -943,15 +944,21 @@ namespace head_control
                 Size = new Size(195, 32), Enabled = false };
             StyleAccentButton(_manualMove, Mint);
             _benchNotes.Controls.Add(_manualMove);
+            _setStraight = new Button { Text = "Use held angles as straight", Location = new Point(18, 108),
+                Size = new Size(300, 34), Enabled = false };
+            StyleOutlineButton(_setStraight);
+            _setStraight.Click += SetStraightFromManual;
+            _benchNotes.Controls.Add(_setStraight);
             _manualMode.CheckedChanged += delegate
             {
                 _manualTarget = null;
+                _setStraight.Enabled = false;
                 chkOutput.Checked = false;
                 chkOutput.Enabled = !_manualMode.Checked;
                 _manualPitch.Enabled = _manualYaw.Enabled = _manualMove.Enabled = _manualMode.Checked;
             };
             _manualMove.Click += ApplyManualPosition;
-            AddBenchNote("Enter both physical servo angles. E-stop returns the wrist to neutral.", 106);
+
             AddBenchNote("Use external servo power and a common ground. Ending manual output starts the controller watchdog.", 158);
         }
 

@@ -123,7 +123,6 @@ namespace head_control
             SetTrackingStatus("Tracking: waiting for body");
             SetReachStatus("Reach: -");
             lblSerialStatus.Text = _serial.Status;
-            lblVizAngles.Text = BuildScopeAnglesText();
 
             ApplyKinectConfig();
         }
@@ -256,7 +255,6 @@ namespace head_control
         {
             Text = _profile.WindowTitle;
 
-            lblVizAngles.Text = BuildScopeAnglesText();
         }
 
         private void ColorReader_MultiSourceFrameArrived(object sender, MultiSourceFrameArrivedEventArgs e)
@@ -334,28 +332,34 @@ namespace head_control
             _bodyAcquired = true;
             _latestSnapshot = raw;
 
-            _smoothedSnapshot = _smoothFactor <= 0.001f
-                ? raw
-                : BodySnapshot.Lerp(_smoothedSnapshot, raw, 1f - _smoothFactor);
-            BodySnapshot snapshot = _smoothedSnapshot;
-
             if (!_ik.IsCalibrated)
             {
                 if (raw.CalibrationReady && raw.IsCalibrationPose())
                 {
                     lock (_ikLock)
                         _ik.Calibrate(raw);
-                    UiInvoke(delegate { SetCalibrationStatus("Calibration: auto on T-pose"); });
+                    UiInvoke(delegate { SetCalibrationStatus("Calibration: straight wrist captured"); });
                 }
                 else
                 {
-                    UiInvoke(delegate { SetCalibrationStatus("Calibration: hold a T-pose (right arm extended sideways, hand visible)"); });
+                    UiInvoke(delegate { SetCalibrationStatus("Calibration: straighten wrist and show fingertips and thumb"); });
                 }
             }
 
+            bool accepted;
+            bool palmSideJump;
+            lock (_ikLock)
+                accepted = _ik.AcceptWristFrame(raw, out palmSideJump);
+
+            if (accepted)
+                _smoothedSnapshot = _smoothFactor <= 0.001f
+                    ? raw
+                    : BodySnapshot.Lerp(_smoothedSnapshot, raw, 1f - _smoothFactor);
+            BodySnapshot snapshot = accepted ? _smoothedSnapshot : raw;
+
             int now = nowTick;
-            bool reachable = true;
-            if (now - _lastIkTick >= Math.Max(20, 1000 / Math.Max(1, _ikRateHz)))
+            bool reachable = accepted;
+            if (accepted && now - _lastIkTick >= Math.Max(20, 1000 / Math.Max(1, _ikRateHz)))
             {
                 _lastIkTick = now;
                 IkResult result;
@@ -363,10 +367,9 @@ namespace head_control
                     result = _ik.Solve(snapshot, _angles, out reachable);
                 _angles = result.Angles;
 
-                if (_recordIkRange)
+                if (_recordIkRange && reachable)
                     RecordIkRange();
             }
-
             if (_skeletonOverlay)
                 DrawSkeleton(snapshot);
 
@@ -378,14 +381,14 @@ namespace head_control
                 bool[] trackedValid = snapshot.ToValidityArray();
                 Vector3[] solved;
                 lock (_ikLock)
-                    solved = _ik.ForwardKinematics(_angles, snapshot);
+                    solved = accepted ? _ik.ForwardKinematics(_angles, snapshot) : null;
                 string ikDebug = BuildIkDebugText(snapshot, solved);
                 bool reach = reachable;
                 BodySnapshot display = snapshot;
 
                 UiInvoke(delegate
                 {
-                    UpdateDisplays(display, reach);
+                    UpdateDisplays(display, reach, palmSideJump);
                     vizView.SetPose(tracked, trackedValid, solved);
                     vizView.SetDebugText(ikDebug);
                 });
@@ -419,7 +422,7 @@ namespace head_control
                     break;
                 }
 
-                float depth = body.Joints[JointType.ShoulderRight].Position.Z;
+                float depth = body.Joints[JointType.ElbowRight].Position.Z;
                 bool better;
                 switch (_bodySelection)
                 {
@@ -451,11 +454,13 @@ namespace head_control
 
         private static int CountActiveJoints(Body body)
         {
-            if (!IsJointAvailable(body, JointType.ShoulderRight) || !IsJointAvailable(body, JointType.ElbowRight))
+            if (!IsJointAvailable(body, JointType.ElbowRight))
                 return 0;
-            int count = 2;
+            int count = 1;
             if (IsJointAvailable(body, JointType.WristRight)) count++;
             if (IsJointAvailable(body, JointType.HandRight)) count++;
+            if (IsJointAvailable(body, JointType.HandTipRight)) count++;
+            if (IsJointAvailable(body, JointType.ThumbRight)) count++;
             return count;
         }
 
@@ -501,7 +506,8 @@ namespace head_control
 
             DrawBone(image, points, valid, 0, 1);
             DrawBone(image, points, valid, 1, 2);
-            DrawBone(image, points, valid, 2, 3);
+            DrawBone(image, points, valid, 1, 3);
+            DrawBone(image, points, valid, 1, 4);
 
             for (int i = 0; i < points.Length; i++)
             {
@@ -570,24 +576,26 @@ namespace head_control
             });
         }
 
-        private void UpdateDisplays(BodySnapshot s, bool reachable)
+        private void UpdateDisplays(BodySnapshot s, bool reachable, bool palmSideJump)
         {
             posWristR.Text = PositionText("Right wrist", s.WristR, s.WristRValid);
-            angWristR.Text = AngleText("Wrist R", 15, 16);
 
-            SetTrackingStatus(BuildTrackingStatus(s));
-            SetReachStatus(reachable ? "Reach: OK" : "Reach: target clamped");
+            SetTrackingStatus(BuildTrackingStatus(s, reachable, palmSideJump));
+            SetReachStatus(reachable ? "Reach: OK" : "Reach: holding last angles");
             lblSerialStatus.Text = _serial.Status;
-            lblVizAngles.Text = BuildScopeAnglesText();
             RefreshRangeCells();
         }
 
-        private string BuildTrackingStatus(BodySnapshot s)
+        private string BuildTrackingStatus(BodySnapshot s, bool reachable, bool palmSideJump)
         {
             StringBuilder sb = new StringBuilder();
             sb.Append("Tracking: body ").Append(_lockedBodyId);
 
-            sb.Append(s.RightArmValid ? " | Right wrist tracking" : " | Right wrist HOLD");
+            s.TryGetWristFrame(out _, out _, out _, out _, out WristView view);
+            sb.Append(reachable ? " | Right wrist tracking" : " | Right wrist HOLD");
+            if (palmSideJump) sb.Append(" | Palm side jump");
+            if (view == WristView.EndOn) sb.Append(" | Hand end-on");
+            if (view == WristView.EdgeOn) sb.Append(" | Palm edge-on");
             return sb.ToString();
         }
 
@@ -601,25 +609,15 @@ namespace head_control
                 name, v.X, v.Y, v.Z);
         }
 
-        private string AngleText(string name, params int[] indices)
+        private static string WristAngleText(float[] ik, float[] targets)
         {
-            StringBuilder sb = new StringBuilder();
-            sb.AppendLine(name);
-            foreach (int index in indices)
-            {
-                ServoConfig c = RobotConfig.Servos[index];
-                sb.Append(DofName(c).PadRight(9)).Append((int)Math.Round(_angles[index])).AppendLine();
-            }
-            return sb.ToString();
+            int pitch = (int)ServoIndex.RWristPitch;
+            int yaw = (int)ServoIndex.RWristYaw;
+            return string.Format("Axis      IK  Target\r\nPitch {0,6:F0}  {1,6}\r\nYaw   {2,6:F0}  {3,6}",
+                ik[pitch], targets == null ? "--" : SerialLink.ToWireAngle(targets[pitch]).ToString(),
+                ik[yaw], targets == null ? "--" : SerialLink.ToWireAngle(targets[yaw]).ToString())
+                + (targets == null ? "\r\nSet straight pose in Servo Control." : "");
         }
-
-        private string BuildScopeAnglesText()
-        {
-            StringBuilder sb = new StringBuilder();
-            AppendAngles(sb, "Right wrist", 15, 16);
-            return sb.ToString();
-        }
-
         private string BuildIkDebugText(BodySnapshot tracked, Vector3[] solved)
         {
             StringBuilder sb = new StringBuilder();
@@ -632,20 +630,17 @@ namespace head_control
 
             if (solved == null)
             {
-                sb.Append("solved model unavailable: hold the T-pose until calibration completes.");
+                sb.Append("solved model unavailable: show a straight wrist with fingertips and thumb visible.");
                 return sb.ToString();
             }
 
-            if (!tracked.RightArmValid)
-            {
-                sb.Append("Right arm tracking incomplete. Holding wrist angles.");
-                return sb.ToString();
-            }
             sb.AppendLine("joint       tracked xyz              solved xyz               error");
-            AppendIkDebugJoint(sb, "R shoulder", tracked.ShoulderR, solved[0]);
-            AppendIkDebugJoint(sb, "R elbow", tracked.ElbowR, solved[1]);
-            AppendIkDebugJoint(sb, "R wrist", tracked.WristR, solved[2]);
-            AppendIkDebugJoint(sb, "R hand", tracked.HandR, solved[3]);
+            AppendIkDebugJoint(sb, "R elbow", tracked.ElbowR, solved[0]);
+            AppendIkDebugJoint(sb, "R wrist", tracked.WristR, solved[1]);
+            if (tracked.HandTipRTracked)
+                AppendIkDebugJoint(sb, "R hand tip", tracked.HandTipR, solved[2]);
+            else
+                sb.AppendLine("Hand tip unavailable. Using wrist-to-hand direction.");
             return sb.ToString();
         }
 
@@ -658,29 +653,6 @@ namespace head_control
                 tracked.X, tracked.Y, tracked.Z,
                 solved.X, solved.Y, solved.Z,
                 Vector3.Distance(tracked, solved));
-        }
-
-        private void AppendAngles(StringBuilder sb, string name, params int[] indices)
-        {
-            sb.Append(name).Append(": ");
-            for (int i = 0; i < indices.Length; i++)
-            {
-                if (i > 0)
-                    sb.Append("  ");
-                ServoConfig c = RobotConfig.Servos[indices[i]];
-                sb.Append(DofName(c)).Append('=')
-                  .Append((int)Math.Round(_angles[indices[i]]));
-            }
-            sb.AppendLine();
-        }
-
-        private static string DofName(ServoConfig config)
-        {
-            string name = config.Name ?? "";
-            int space = name.LastIndexOf(' ');
-            return space >= 0 && space + 1 < name.Length
-                ? name.Substring(space + 1)
-                : config.Axis;
         }
 
         private void SetCalibrationStatus(string text)
@@ -722,13 +694,21 @@ namespace head_control
 
         private void SendTimer_Tick(object sender, EventArgs e)
         {
-            if (_serial.IsOpen) lblSerialStatus.Text = _serial.Status;
-            if (_serial.IsOpen && _manualTarget != null)
-                _serial.EnqueueAngles(_manualTarget, ++_sequence, _scope);
-            else if (_serial.IsOpen && _outputEnabled)
-                _serial.EnqueueAngles(BuildOutputAngles(), ++_sequence, _scope);
-        }
+            float[] ik = _angles;
+            float[] targets = _manualTarget;
+            if (targets == null && HasStraightReference())
+                targets = BuildOutputAngles(ik);
+            if (targets == null && chkOutput.Checked)
+                chkOutput.Checked = false;
+            string readout = WristAngleText(ik, targets);
+            if (angWristR.Text != readout) angWristR.Text = readout;
+            if (lblVizAngles.Text != readout) lblVizAngles.Text = readout;
 
+            if (!_serial.IsOpen) return;
+            lblSerialStatus.Text = _serial.Status;
+            if (targets != null && (_manualTarget != null || _outputEnabled))
+                _serial.EnqueueAngles(targets, ++_sequence, _scope);
+        }
         private void ApplyManualPosition(object sender, EventArgs e)
         {
             if (!_manualMode.Checked) return;
@@ -755,15 +735,50 @@ namespace head_control
                 target[index] = angle;
             }
             _manualTarget = target;
+            _setStraight.Enabled = true;
         }
 
-        private float[] BuildOutputAngles()
+        private void SetStraightFromManual(object sender, EventArgs e)
+        {
+            if (!_manualMode.Checked || _manualTarget == null) return;
+            lock (_ikLock)
+            {
+                foreach (DataGridViewRow row in dgvServoConfig.Rows)
+                {
+                    if (row.IsNewRow) continue;
+                    int index = Convert.ToInt32(row.Cells[0].Value);
+                    ServoConfig servo = RobotConfig.Servos[index];
+                    servo.TposeAngle = _manualTarget[index];
+                    servo.ZeroOffset = 0f;
+                    row.Cells[7].Value = servo.TposeAngle;
+                    row.Cells[13].Value = servo.ZeroOffset;
+                }
+            }
+        }
+
+        private bool HasStraightReference()
+        {
+            foreach (int index in _profile.ActiveServoIndices)
+            {
+                ServoConfig servo = RobotConfig.Servos[index];
+                float min = Math.Max(0f, servo.Min);
+                float max = Math.Min(180f, servo.Max);
+                float straight = servo.TposeAngle + servo.ZeroOffset;
+                if (!(min < max && servo.TposeAngle >= min && servo.TposeAngle <= max &&
+                      straight >= min && straight <= max))
+                    return false;
+            }
+            return true;
+        }
+
+        private float[] BuildOutputAngles(float[] ik)
         {
             float[] output = new float[RobotConfig.ServoCount];
             for (int i = 0; i < output.Length; i++)
             {
                 ServoConfig c = RobotConfig.Servos[i];
-                output[i] = c.TposeAngle + (_angles[i] - c.Neutral) + c.ZeroOffset;
+                float command = c.TposeAngle + (ik[i] - c.Neutral) + c.ZeroOffset;
+                output[i] = Math.Max(c.Min, Math.Min(c.Max, command));
             }
             return output;
         }
@@ -804,7 +819,7 @@ namespace head_control
             }
             if (!_latestSnapshot.CalibrationReady || !_latestSnapshot.IsCalibrationPose())
             {
-                SetCalibrationStatus("Calibration: hold a T-pose (right arm extended sideways, hand visible)");
+                SetCalibrationStatus("Calibration: straighten wrist and show fingertips and thumb");
                 return;
             }
             lock (_ikLock)

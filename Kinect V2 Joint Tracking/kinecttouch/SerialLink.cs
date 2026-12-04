@@ -126,9 +126,7 @@ namespace head_control
 
             for (int i = 0; i < RobotConfig.ServoCount; i++)
             {
-                int angle = (int)Math.Round(angles[i]);
-                if (angle < 0) angle = 0;
-                if (angle > 180) angle = 180;
+                int angle = ToWireAngle(angles[i]);
                 sb.Append(angle).Append(',');
                 checksum = (checksum + angle) & 0xFF;
             }
@@ -227,6 +225,11 @@ namespace head_control
                 }
             }
         }
+        internal static int ToWireAngle(float angle)
+        {
+            return ClampInt(angle, 0, 180);
+        }
+
         private static int ClampInt(float value, int min, int max)
         {
             int v = (int)Math.Round(value);

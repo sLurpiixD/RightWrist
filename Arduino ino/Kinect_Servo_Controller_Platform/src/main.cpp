@@ -42,6 +42,8 @@ float tauSec[SERVO_COUNT];
 
 const unsigned long WATCHDOG_MS = 1000UL;
 const float NEUTRAL_ANGLE = 0.0f;
+const float MIN_ANGLE[SERVO_COUNT] = {15.0f, 65.0f};  // Pitch, yaw.
+const float MAX_ANGLE[SERVO_COUNT] = {165.0f, 140.0f};
 
 unsigned long lastPacketMs = 0;
 unsigned long lastLoopMs = 0;
@@ -59,11 +61,11 @@ void setup()
 
   for (byte i = 0; i < SERVO_COUNT; i++)
   {
-    targetAngle[i] = NEUTRAL_ANGLE;
-    currentAngle[i] = NEUTRAL_ANGLE;
+    targetAngle[i] = constrain(NEUTRAL_ANGLE, MIN_ANGLE[i], MAX_ANGLE[i]);
+    currentAngle[i] = constrain(NEUTRAL_ANGLE, MIN_ANGLE[i], MAX_ANGLE[i]);
     velocity[i] = 0.0f;
-    speedLimit[i] = 10.0f; // 120
-    accelLimit[i] = 20.0f; // 600
+    speedLimit[i] = 120.0f; // 10
+    accelLimit[i] = 600.0f; // 20
     tauSec[i] = 0.12f;
   }
 
@@ -89,7 +91,7 @@ void loop()
   {
     for (byte i = 0; i < SERVO_COUNT; i++)
     {
-      targetAngle[i] = NEUTRAL_ANGLE;
+      targetAngle[i] = constrain(NEUTRAL_ANGLE, MIN_ANGLE[i], MAX_ANGLE[i]);
     }
   }
 
@@ -175,7 +177,7 @@ void parseLine(char* buffer)
 
   for (byte i = 0; i < SERVO_COUNT; i++)
   {
-    targetAngle[i] = constrain((float)values[4 + FIRST_WRIST_CHANNEL + i], 0.0f, 180.0f);
+    targetAngle[i] = constrain((float)values[4 + FIRST_WRIST_CHANNEL + i], MIN_ANGLE[i], MAX_ANGLE[i]);
     if (!wristActive)
     {
       currentAngle[i] = targetAngle[i];
@@ -223,7 +225,7 @@ void moveServo(byte index, float dt)
     velocity[index] = 0.0f;
   }
 
-  currentAngle[index] = constrain(currentAngle[index] + step, 0.0f, 180.0f);
+  currentAngle[index] = constrain(currentAngle[index] + step, MIN_ANGLE[index], MAX_ANGLE[index]);
   ledc_channel_t channel = static_cast<ledc_channel_t>(index);
   ledc_set_duty(pwmMode, channel, servoDuty(currentAngle[index]));
   ledc_update_duty(pwmMode, channel);

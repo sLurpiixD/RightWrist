@@ -15,12 +15,12 @@ namespace head_control
     {
         private static readonly int[,] Bones = new int[,]
         {
-            { 0, 1 }, { 1, 2 }, { 2, 3 }
+            { 0, 1 }, { 1, 2 }, { 1, 3 }, { 1, 4 }
         };
 
         private static readonly string[] Labels = new string[]
         {
-            "R Shoulder", "R Elbow", "R Wrist", "R Hand"
+            "R Elbow", "R Wrist", "R Hand", "R Hand Tip", "R Thumb"
         };
 
         private Vector3[] _tracked;
@@ -144,9 +144,7 @@ namespace head_control
                 return;
             }
 
-            Vector3 center = _visibleJoints == null
-                ? Centroid(_tracked)
-                : Centroid(_tracked, _visibleJoints);
+            Vector3 center = Centroid(_tracked, _trackedValid, _visibleJoints);
             DrawGrid(g, center);
             DrawAxes(g);
 
@@ -205,7 +203,7 @@ namespace head_control
                 {
                     int a = Bones[i, 0];
                     int b = Bones[i, 1];
-                    if (!IsVisible(a) || !IsVisible(b) || !IsValid(valid, a) || !IsValid(valid, b))
+                    if (a >= points.Length || b >= points.Length || !IsVisible(a) || !IsVisible(b) || !IsValid(valid, a) || !IsValid(valid, b))
                         continue;
                     g.DrawLine(bonePen, Project(points[a], center), Project(points[b], center));
                 }
@@ -231,7 +229,7 @@ namespace head_control
         {
             float floor = float.MaxValue;
             for (int i = 0; i < _tracked.Length; i++)
-                floor = Math.Min(floor, _tracked[i].Y);
+                if (IsValid(_trackedValid, i)) floor = Math.Min(floor, _tracked[i].Y);
             floor -= 0.12f;
 
             using (Pen pen = new Pen(Color.FromArgb(42, 48, 60)))
@@ -302,35 +300,21 @@ namespace head_control
             }
         }
 
-        private static Vector3 Centroid(Vector3[] points)
+        private static Vector3 Centroid(Vector3[] points, bool[] valid, int[] indices)
         {
-            if (points == null || points.Length == 0)
-                return Vector3.Zero;
-            Vector3 sum = Vector3.Zero;
-            for (int i = 0; i < points.Length; i++)
-                sum += points[i];
-            return sum / points.Length;
-        }
-
-        private static Vector3 Centroid(Vector3[] points, int[] indices)
-        {
-            if (points == null || indices == null || indices.Length == 0)
-                return Centroid(points);
-
+            bool useIndices = indices != null && indices.Length > 0;
+            int length = useIndices ? indices.Length : points.Length;
             Vector3 sum = Vector3.Zero;
             int count = 0;
-            for (int i = 0; i < indices.Length; i++)
+            for (int i = 0; i < length; i++)
             {
-                int index = indices[i];
-                if (index >= 0 && index < points.Length)
-                {
-                    sum += points[index];
-                    count++;
-                }
+                int index = useIndices ? indices[i] : i;
+                if (index < 0 || index >= points.Length || !IsValid(valid, index)) continue;
+                sum += points[index];
+                count++;
             }
-            return count > 0 ? sum / count : Centroid(points);
+            return count > 0 ? sum / count : Vector3.Zero;
         }
-
         private Vector3 Rotate(Vector3 v)
         {
             float yaw = _yaw * (float)Math.PI / 180f;

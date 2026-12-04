@@ -151,8 +151,13 @@ namespace head_control
             Add(s, ServoIndex.RShoulderRoll, "R Shoulder Roll", "upper arm", -1, true);
             Add(s, ServoIndex.RElbowPitch, "R Elbow Pitch", "hinge", -1, true);
             Add(s, ServoIndex.RElbowRoll, "R Elbow Roll", "forearm", -1, true);
-            Add(s, ServoIndex.RWristPitch, "R Wrist Pitch", "X", 37, true);
+            Add(s, ServoIndex.RWristPitch, "R Wrist Pitch", "X", 37, false);
             Add(s, ServoIndex.RWristYaw, "R Wrist Yaw", "Y", 38, true);
+            // Mechanical travel measured on the assembled wrist.
+            s[(int)ServoIndex.RWristPitch].Min = 15f;
+            s[(int)ServoIndex.RWristPitch].Max = 165f;
+            s[(int)ServoIndex.RWristYaw].Min = 65f;
+            s[(int)ServoIndex.RWristYaw].Max = 140f;
             return s;
         }
 
