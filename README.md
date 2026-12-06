@@ -31,12 +31,12 @@ The PlatformIO receivers use 115200 baud, 8N1 and newline-terminated ASCII. An a
 <A,seq,6,32768,1,A0,...,A16,checksum>
 ```
 
-Send all 17 integer angle fields. The checksum is the low eight bits of the sum of the sequence (0-255), scope, both masks and all 17 angles. The receiver requires the exact wrist scope and masks shown above. With a separate wrist board, send its wrist frame from the combined app. With one board for the whole arm, the combined firmware must dispatch the appropriate slots and preserve each joint's limits, pin assignments and watchdog behavior. A wider arm mask will be rejected by the standalone wrist firmware.
+Send all 17 integer angle fields. The checksum is the low eight bits of the sum of the sequence (0–255), scope, both masks and all 17 angles. The receiver requires the exact wrist scope and masks shown above. With a separate wrist board, send its wrist frame from the combined app. With one board for the whole arm, the combined firmware must dispatch the appropriate slots and preserve each joint's limits, pin assignments and watchdog behavior. A wider arm mask will be rejected by the standalone wrist firmware.
 
 ## Check the hardware configuration
 
 Open the matching PlatformIO folder under `Arduino ino` and run `pio run` to compile. Use `pio device list` to identify the board's COM port. Close any serial monitor before selecting that port in the Windows app. The Uno and ESP32-S3 receivers support the read-only status query `<WRIST?>` followed by a newline.
 
-The PlatformIO firmware limits pitch to 15-165� and yaw to 65-140�. The first valid angle frame applies its target immediately. After one second without valid wrist angles, an active board moves toward 15� pitch and 65� yaw. Check these against the assembled wrist's travel and straight-hand position before enabling output. Use an external servo supply with a common controller ground. Kinect can occasionally identify the pinky side as the thumb. Verify tracking with motor output disabled first.
+The PlatformIO firmware limits pitch to 15–165° and yaw to 65–140°. The first valid angle frame applies its target immediately. After one second without valid wrist angles, an active board moves toward 15° pitch and 65° yaw. Check these against the assembled wrist's travel and straight-hand position before enabling output. Use an external servo supply with a common controller ground. Kinect can occasionally identify the pinky side as the thumb. Verify tracking with motor output disabled first.
 
 See the [build and calibration notes](Kinect%20V2%20Joint%20Tracking/README_BUILDS.md) for the manual centering and IK calibration sequence.
