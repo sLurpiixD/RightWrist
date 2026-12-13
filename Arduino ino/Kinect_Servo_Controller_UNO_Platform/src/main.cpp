@@ -16,13 +16,19 @@ Servo wristServos[SERVO_COUNT];
 constexpr float PITCH_DRIVER_TEETH = 16.0f;
 constexpr float PITCH_DRIVEN_TEETH = 16.0f;
 constexpr float PITCH_CENTER = 90.0f;
+constexpr float PITCH_LOGICAL_SPAN = 165.0f - 15.0f;
+constexpr float PITCH_OUTPUT_MIN = 25.0f;
+constexpr float PITCH_OUTPUT_MAX = 155.0f;
+constexpr float PITCH_TRAVEL_SCALE = (PITCH_OUTPUT_MAX - PITCH_OUTPUT_MIN) / PITCH_LOGICAL_SPAN;
 
 int servoPulseUs(byte index, float angle)
 {
   if (index == 0)
   {
-    angle = PITCH_CENTER + (angle - PITCH_CENTER) * (PITCH_DRIVEN_TEETH / PITCH_DRIVER_TEETH);
-    angle = constrain(angle, 15.0f, 165.0f);
+    // Compress the full logical range once, after smoothing, including park and first attach.
+    const float offset = (angle - PITCH_CENTER) * PITCH_TRAVEL_SCALE;
+    angle = PITCH_CENTER + offset * (PITCH_DRIVEN_TEETH / PITCH_DRIVER_TEETH);
+    angle = constrain(angle, PITCH_OUTPUT_MIN, PITCH_OUTPUT_MAX);
   }
   // Match the ESP32 firmware's 544..2400 microsecond pulse range.
   return lroundf(544.0f + angle * (2400.0f - 544.0f) / 180.0f);
