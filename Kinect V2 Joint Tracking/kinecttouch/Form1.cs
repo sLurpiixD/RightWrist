@@ -218,7 +218,8 @@ namespace head_control
             dgvServoConfig.Columns.Add("Index", "#");
             dgvServoConfig.Columns.Add("Name", "Servo");
             dgvServoConfig.Columns.Add("Axis", "Axis");
-            dgvServoConfig.Columns.Add("Pin", "ESP / Mega");
+            dgvServoConfig.Columns.Add("Pin", "Uno");
+            dgvServoConfig.Columns["Pin"].ToolTipText = "Arduino Uno digital pin. ESP32-S3 and Mega pins are in README.md.";
             dgvServoConfig.Columns.Add("Min", "Min");
             dgvServoConfig.Columns.Add("Max", "Max");
             dgvServoConfig.Columns.Add("Neutral", "Neutral");
@@ -238,7 +239,7 @@ namespace head_control
                 int servoIndex = _profile.ActiveServoIndices[i];
                 ServoConfig c = RobotConfig.Servos[servoIndex];
                 int row = dgvServoConfig.Rows.Add(
-                    c.Index, c.Name, c.Axis, (servoIndex == (int)ServoIndex.RWristPitch ? "4" : "5") + " / " + c.Pin, c.Min, c.Max, c.Neutral,
+                    c.Index, c.Name, c.Axis, servoIndex == (int)ServoIndex.RWristPitch ? "D9" : "D10", c.Min, c.Max, c.Neutral,
                     c.TposeAngle, c.Invert, c.SpeedDegPerSec, c.AccelDegPerSec2,
                     c.TauMs, c.DeadbandDeg, c.ZeroOffset, string.Empty, string.Empty, string.Empty);
                 dgvServoConfig.Rows[row].Cells[0].ReadOnly = true;
@@ -833,8 +834,11 @@ namespace head_control
             _outputEnabled = false;
             chkOutput.Checked = false;
             _angles = IkSolver.NeutralAngles();
-            _serial.EnqueueAngles(_angles, ++_sequence, _scope);
-            lblSerialStatus.Text = _serial.Status + " | E-STOP / " + _profile.DisplayName + " neutral";
+            float[] park = IkSolver.NeutralAngles();
+            park[(int)ServoIndex.RWristPitch] = 15f;
+            park[(int)ServoIndex.RWristYaw] = RobotConfig.WristYawCenter;
+            _serial.EnqueueAngles(park, ++_sequence, _scope);
+            lblSerialStatus.Text = _serial.Status + " | E-STOP / " + _profile.DisplayName + " park 15 / 90";
         }
 
         private void btnApplyConfig_Click(object sender, EventArgs e)

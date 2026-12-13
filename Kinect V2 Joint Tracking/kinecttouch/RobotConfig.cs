@@ -48,6 +48,9 @@ namespace head_control
 
     public static class RobotConfig
     {
+        public const float WristYawMin = 70f;
+        public const float WristYawMax = 135f;
+        public const float WristYawCenter = 90f;
         public const int ServoCount = 17;
         public const int DefaultBaud = 115200;
         public const int SendRateHz = 25;
@@ -99,6 +102,13 @@ namespace head_control
                 ServoConfig c = Servos[index];
                 c.Min = ReadFloat(row.Cells[4].Value, c.Min);
                 c.Max = ReadFloat(row.Cells[5].Value, c.Max);
+                if (index == (int)ServoIndex.RWristYaw)
+                {
+                    c.Min = Math.Max(WristYawMin, Math.Min(WristYawMax, c.Min));
+                    c.Max = Math.Max(c.Min, Math.Min(WristYawMax, c.Max));
+                    row.Cells[4].Value = c.Min;
+                    row.Cells[5].Value = c.Max;
+                }
                 c.Neutral = ReadFloat(row.Cells[6].Value, c.Neutral);
                 c.TposeAngle = ReadFloat(row.Cells[7].Value, c.TposeAngle);
                 c.Invert = ReadBool(row.Cells[8].Value, c.Invert);
@@ -156,8 +166,9 @@ namespace head_control
             // Mechanical travel measured on the assembled wrist.
             s[(int)ServoIndex.RWristPitch].Min = 15f;
             s[(int)ServoIndex.RWristPitch].Max = 165f;
-            s[(int)ServoIndex.RWristYaw].Min = 65f;
-            s[(int)ServoIndex.RWristYaw].Max = 140f;
+            s[(int)ServoIndex.RWristYaw].Min = WristYawMin;
+            s[(int)ServoIndex.RWristYaw].Max = WristYawMax;
+            s[(int)ServoIndex.RWristYaw].TposeAngle = WristYawCenter;
             return s;
         }
 

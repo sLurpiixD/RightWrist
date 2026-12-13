@@ -11,8 +11,19 @@ const byte FIRST_WRIST_CHANNEL = 15;
 const byte servoPins[SERVO_COUNT] = {9, 10}; // Pitch, yaw on Arduino Uno.
 Servo wristServos[SERVO_COUNT];
 
-int servoPulseUs(float angle)
+// 16-tooth servo gear driving a 16-tooth wrist gear. Do not apply the
+// older 16/26 correction upstream. All targets and ramps are joint degrees.
+constexpr float PITCH_DRIVER_TEETH = 16.0f;
+constexpr float PITCH_DRIVEN_TEETH = 16.0f;
+constexpr float PITCH_CENTER = 90.0f;
+
+int servoPulseUs(byte index, float angle)
 {
+  if (index == 0)
+  {
+    angle = PITCH_CENTER + (angle - PITCH_CENTER) * (PITCH_DRIVEN_TEETH / PITCH_DRIVER_TEETH);
+    angle = constrain(angle, 15.0f, 165.0f);
+  }
   // Match the ESP32 firmware's 544..2400 microsecond pulse range.
   return lroundf(544.0f + angle * (2400.0f - 544.0f) / 180.0f);
 }
@@ -28,9 +39,9 @@ float accelLimit[SERVO_COUNT];
 float tauSec[SERVO_COUNT];
 
 const unsigned long WATCHDOG_MS = 1000UL;
-const float NEUTRAL_ANGLE = 0.0f;
-const float MIN_ANGLE[SERVO_COUNT] = {15.0f, 65.0f};  // Pitch, yaw.
-const float MAX_ANGLE[SERVO_COUNT] = {165.0f, 140.0f};
+const float PARK_ANGLE[SERVO_COUNT] = {15.0f, 90.0f};
+const float MIN_ANGLE[SERVO_COUNT] = {15.0f, 70.0f};  // Pitch, yaw.
+const float MAX_ANGLE[SERVO_COUNT] = {165.0f, 135.0f};
 
 unsigned long lastPacketMs = 0;
 unsigned long lastLoopMs = 0;
@@ -48,8 +59,8 @@ void setup()
 
   for (byte i = 0; i < SERVO_COUNT; i++)
   {
-    targetAngle[i] = constrain(NEUTRAL_ANGLE, MIN_ANGLE[i], MAX_ANGLE[i]);
-    currentAngle[i] = constrain(NEUTRAL_ANGLE, MIN_ANGLE[i], MAX_ANGLE[i]);
+    targetAngle[i] = PARK_ANGLE[i];
+    currentAngle[i] = PARK_ANGLE[i];
     velocity[i] = 0.0f;
     speedLimit[i] = 45.0f;
     accelLimit[i] = 60.0f;
@@ -71,14 +82,14 @@ void loop()
   if (dt <= 0.0f || dt > 0.25f)
     dt = 0.02f;
 
-  // Failsafe: no valid PC frame for 1 second -> ease back to neutral.
+  // Failsafe: no valid PC frame for 1 second -> ease back to park.
   // Only the channels from the last valid scope are neutralized.
   if (!wristActive) return;
   if (now - lastPacketMs > WATCHDOG_MS)
   {
     for (byte i = 0; i < SERVO_COUNT; i++)
     {
-      targetAngle[i] = constrain(NEUTRAL_ANGLE, MIN_ANGLE[i], MAX_ANGLE[i]);
+      targetAngle[i] = PARK_ANGLE[i];
     }
   }
 
@@ -174,7 +185,7 @@ void parseLine(char* buffer)
     {
       currentAngle[i] = targetAngle[i];
       // Preload the first requested pulse before enabling the output.
-      wristServos[i].writeMicroseconds(servoPulseUs(currentAngle[i]));
+      wristServos[i].writeMicroseconds(servoPulseUs(i, currentAngle[i]));
       if (wristServos[i].attach(servoPins[i]) == INVALID_SERVO)
       {
         pwmSetupFailed = true;
@@ -214,5 +225,5 @@ void moveServo(byte index, float dt)
   }
 
   currentAngle[index] = constrain(currentAngle[index] + step, MIN_ANGLE[index], MAX_ANGLE[index]);
-  wristServos[index].writeMicroseconds(servoPulseUs(currentAngle[index]));
+  wristServos[index].writeMicroseconds(servoPulseUs(index, currentAngle[index]));
 }
