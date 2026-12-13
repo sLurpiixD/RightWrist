@@ -16,17 +16,21 @@ Servo wristServos[SERVO_COUNT];
 constexpr float PITCH_DRIVER_TEETH = 16.0f;
 constexpr float PITCH_DRIVEN_TEETH = 16.0f;
 constexpr float PITCH_CENTER = 90.0f;
-constexpr float PITCH_LOGICAL_SPAN = 165.0f - 15.0f;
+constexpr float PITCH_LOGICAL_MIN = 15.0f;
+constexpr float PITCH_LOGICAL_MAX = 165.0f;
 constexpr float PITCH_OUTPUT_MIN = 25.0f;
-constexpr float PITCH_OUTPUT_MAX = 155.0f;
-constexpr float PITCH_TRAVEL_SCALE = (PITCH_OUTPUT_MAX - PITCH_OUTPUT_MIN) / PITCH_LOGICAL_SPAN;
+constexpr float PITCH_OUTPUT_MAX = 140.0f; // Provisional ceiling after grinding at the upper endpoint.
+constexpr float PITCH_LOWER_SCALE = (PITCH_CENTER - PITCH_OUTPUT_MIN) / (PITCH_CENTER - PITCH_LOGICAL_MIN);
+constexpr float PITCH_UPPER_SCALE = (PITCH_OUTPUT_MAX - PITCH_CENTER) / (PITCH_LOGICAL_MAX - PITCH_CENTER);
 
 int servoPulseUs(byte index, float angle)
 {
   if (index == 0)
   {
     // Compress the full logical range once, after smoothing, including park and first attach.
-    const float offset = (angle - PITCH_CENTER) * PITCH_TRAVEL_SCALE;
+    // Scale each side independently to keep the center and lower travel unchanged.
+    const float scale = angle > PITCH_CENTER ? PITCH_UPPER_SCALE : PITCH_LOWER_SCALE;
+    const float offset = (angle - PITCH_CENTER) * scale;
     angle = PITCH_CENTER + offset * (PITCH_DRIVEN_TEETH / PITCH_DRIVER_TEETH);
     angle = constrain(angle, PITCH_OUTPUT_MIN, PITCH_OUTPUT_MAX);
   }
@@ -46,8 +50,8 @@ float tauSec[SERVO_COUNT];
 
 const unsigned long WATCHDOG_MS = 1000UL;
 const float PARK_ANGLE[SERVO_COUNT] = {15.0f, 90.0f};
-const float MIN_ANGLE[SERVO_COUNT] = {15.0f, 70.0f};  // Pitch, yaw.
-const float MAX_ANGLE[SERVO_COUNT] = {165.0f, 135.0f};
+const float MIN_ANGLE[SERVO_COUNT] = {PITCH_LOGICAL_MIN, 70.0f};  // Pitch, yaw.
+const float MAX_ANGLE[SERVO_COUNT] = {PITCH_LOGICAL_MAX, 135.0f};
 
 unsigned long lastPacketMs = 0;
 unsigned long lastLoopMs = 0;
