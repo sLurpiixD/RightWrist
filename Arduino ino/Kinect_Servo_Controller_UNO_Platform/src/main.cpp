@@ -11,24 +11,8 @@ const byte FIRST_WRIST_CHANNEL = 15;
 const byte servoPins[SERVO_COUNT] = {9, 10}; // Pitch, yaw on Arduino Uno.
 Servo wristServos[SERVO_COUNT];
 
-// 16-tooth servo gear driving a 16-tooth wrist gear. Do not apply the
-// older 16/26 correction upstream. All targets and ramps are joint degrees.
-constexpr float PITCH_LOGICAL_MIN = 15.0f;
-constexpr float PITCH_LOGICAL_MAX = 165.0f;
-constexpr float PITCH_OUTPUT_MIN = 50.0f; // Provisional lower limit, including powered park.
-constexpr float PITCH_OUTPUT_MAX = 140.0f; // Provisional ceiling after grinding at the upper endpoint.
-constexpr float PITCH_SCALE = (PITCH_OUTPUT_MAX - PITCH_OUTPUT_MIN) /
-                              (PITCH_LOGICAL_MAX - PITCH_LOGICAL_MIN);
-
-int servoPulseUs(byte index, float angle)
+int servoPulseUs(float angle)
 {
-  if (index == 0)
-  {
-    // Compress the full logical range once, after smoothing, including park and first attach.
-    // Logical 15 / 90 / 165 maps to servo 50 / 95 / 140.
-    angle = PITCH_OUTPUT_MIN + (angle - PITCH_LOGICAL_MIN) * PITCH_SCALE;
-    angle = constrain(angle, PITCH_OUTPUT_MIN, PITCH_OUTPUT_MAX);
-  }
   // Match the ESP32 firmware's 544..2400 microsecond pulse range.
   return lroundf(544.0f + angle * (2400.0f - 544.0f) / 180.0f);
 }
@@ -45,8 +29,8 @@ float tauSec[SERVO_COUNT];
 
 const unsigned long WATCHDOG_MS = 1000UL;
 const float PARK_ANGLE[SERVO_COUNT] = {15.0f, 90.0f};
-const float MIN_ANGLE[SERVO_COUNT] = {PITCH_LOGICAL_MIN, 70.0f};  // Pitch, yaw.
-const float MAX_ANGLE[SERVO_COUNT] = {PITCH_LOGICAL_MAX, 135.0f};
+const float MIN_ANGLE[SERVO_COUNT] = {15.0f, 70.0f};  // Pitch, yaw.
+const float MAX_ANGLE[SERVO_COUNT] = {165.0f, 135.0f};
 
 unsigned long lastPacketMs = 0;
 unsigned long lastLoopMs = 0;
@@ -190,7 +174,7 @@ void parseLine(char* buffer)
     {
       currentAngle[i] = targetAngle[i];
       // Preload the first requested pulse before enabling the output.
-      wristServos[i].writeMicroseconds(servoPulseUs(i, currentAngle[i]));
+      wristServos[i].writeMicroseconds(servoPulseUs(currentAngle[i]));
       if (wristServos[i].attach(servoPins[i]) == INVALID_SERVO)
       {
         pwmSetupFailed = true;
@@ -230,5 +214,5 @@ void moveServo(byte index, float dt)
   }
 
   currentAngle[index] = constrain(currentAngle[index] + step, MIN_ANGLE[index], MAX_ANGLE[index]);
-  wristServos[index].writeMicroseconds(servoPulseUs(index, currentAngle[index]));
+  wristServos[index].writeMicroseconds(servoPulseUs(currentAngle[index]));
 }
