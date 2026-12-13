@@ -13,25 +13,20 @@ Servo wristServos[SERVO_COUNT];
 
 // 16-tooth servo gear driving a 16-tooth wrist gear. Do not apply the
 // older 16/26 correction upstream. All targets and ramps are joint degrees.
-constexpr float PITCH_DRIVER_TEETH = 16.0f;
-constexpr float PITCH_DRIVEN_TEETH = 16.0f;
-constexpr float PITCH_CENTER = 90.0f;
 constexpr float PITCH_LOGICAL_MIN = 15.0f;
 constexpr float PITCH_LOGICAL_MAX = 165.0f;
 constexpr float PITCH_OUTPUT_MIN = 50.0f; // Provisional lower limit, including powered park.
 constexpr float PITCH_OUTPUT_MAX = 140.0f; // Provisional ceiling after grinding at the upper endpoint.
-constexpr float PITCH_LOWER_SCALE = (PITCH_CENTER - PITCH_OUTPUT_MIN) / (PITCH_CENTER - PITCH_LOGICAL_MIN);
-constexpr float PITCH_UPPER_SCALE = (PITCH_OUTPUT_MAX - PITCH_CENTER) / (PITCH_LOGICAL_MAX - PITCH_CENTER);
+constexpr float PITCH_SCALE = (PITCH_OUTPUT_MAX - PITCH_OUTPUT_MIN) /
+                              (PITCH_LOGICAL_MAX - PITCH_LOGICAL_MIN);
 
 int servoPulseUs(byte index, float angle)
 {
   if (index == 0)
   {
     // Compress the full logical range once, after smoothing, including park and first attach.
-    // Scale each side independently to preserve the center when tuning either endpoint.
-    const float scale = angle > PITCH_CENTER ? PITCH_UPPER_SCALE : PITCH_LOWER_SCALE;
-    const float offset = (angle - PITCH_CENTER) * scale;
-    angle = PITCH_CENTER + offset * (PITCH_DRIVEN_TEETH / PITCH_DRIVER_TEETH);
+    // Logical 15 / 90 / 165 maps to servo 50 / 95 / 140.
+    angle = PITCH_OUTPUT_MIN + (angle - PITCH_LOGICAL_MIN) * PITCH_SCALE;
     angle = constrain(angle, PITCH_OUTPUT_MIN, PITCH_OUTPUT_MAX);
   }
   // Match the ESP32 firmware's 544..2400 microsecond pulse range.
