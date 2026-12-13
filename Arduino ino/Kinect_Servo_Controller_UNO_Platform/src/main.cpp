@@ -18,7 +18,7 @@ constexpr float PITCH_DRIVEN_TEETH = 16.0f;
 constexpr float PITCH_CENTER = 90.0f;
 constexpr float PITCH_LOGICAL_MIN = 15.0f;
 constexpr float PITCH_LOGICAL_MAX = 165.0f;
-constexpr float PITCH_OUTPUT_MIN = 25.0f;
+constexpr float PITCH_OUTPUT_MIN = 40.0f; // Provisional lower limit, including powered park.
 constexpr float PITCH_OUTPUT_MAX = 140.0f; // Provisional ceiling after grinding at the upper endpoint.
 constexpr float PITCH_LOWER_SCALE = (PITCH_CENTER - PITCH_OUTPUT_MIN) / (PITCH_CENTER - PITCH_LOGICAL_MIN);
 constexpr float PITCH_UPPER_SCALE = (PITCH_OUTPUT_MAX - PITCH_CENTER) / (PITCH_LOGICAL_MAX - PITCH_CENTER);
@@ -28,7 +28,7 @@ int servoPulseUs(byte index, float angle)
   if (index == 0)
   {
     // Compress the full logical range once, after smoothing, including park and first attach.
-    // Scale each side independently to keep the center and lower travel unchanged.
+    // Scale each side independently to preserve the center when tuning either endpoint.
     const float scale = angle > PITCH_CENTER ? PITCH_UPPER_SCALE : PITCH_LOWER_SCALE;
     const float offset = (angle - PITCH_CENTER) * scale;
     angle = PITCH_CENTER + offset * (PITCH_DRIVEN_TEETH / PITCH_DRIVER_TEETH);
