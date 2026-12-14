@@ -28,9 +28,9 @@ float accelLimit[SERVO_COUNT];
 float tauSec[SERVO_COUNT];
 
 const unsigned long WATCHDOG_MS = 1000UL;
-const float PARK_ANGLE[SERVO_COUNT] = {15.0f, 90.0f};
-const float MIN_ANGLE[SERVO_COUNT] = {15.0f, 70.0f};  // Pitch, yaw.
-const float MAX_ANGLE[SERVO_COUNT] = {165.0f, 135.0f};
+const float PARK_ANGLE[SERVO_COUNT] = {40.0f, 90.0f};
+const float MIN_ANGLE[SERVO_COUNT] = {40.0f, 72.0f};  // Pitch, yaw.
+const float MAX_ANGLE[SERVO_COUNT] = {160.0f, 130.0f};
 
 unsigned long lastPacketMs = 0;
 unsigned long lastLoopMs = 0;
