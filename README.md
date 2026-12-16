@@ -70,3 +70,9 @@ Open the matching PlatformIO folder under `Arduino ino` and run `pio run` to com
 The 16-tooth servo gear drives the 26-tooth wrist gear. The Uno sends pitch directly after smoothing. Logical 40°, 90° and 160° request the same servo angles. Verify the straight pose, both limits and powered park unloaded after changing gears. Pitch is limited to 40–160° and yaw to 72–130°. Both straight angles default to 90°. The app E-stop and Uno one-second watchdog request 40° logical pitch (40° servo command) and 90° yaw. The first valid frame applies immediately. The ESP32-S3 and Mega use the same limits and park at 40°/72° on timeout. Check these against the assembled wrist's travel and straight-hand position before enabling output. Use an external servo supply with a common controller ground. Kinect can occasionally identify the pinky side as the thumb. Verify tracking with motor output disabled first.
 
 See the [build and calibration notes](Kinect%20V2%20Joint%20Tracking/README_BUILDS.md) for the manual centering and IK calibration sequence.
+
+## License
+
+The [MIT License](LICENSE) covers only the original code and modifications that **sLurpiixD** authored and has the right to license. In mixed-source files, only those portions are covered. The grant excludes the classmates’ starter code, other contributors’ work, and third-party libraries, binaries, and assets.
+
+Copyright (c) 2026 sLurpiixD
