@@ -4,7 +4,7 @@ This Windows application tracks the right forearm and hand and sends two servo t
 
 ## Team
 
-Kenneth Aldrin C. Contridas developed the wrist software from a template shared by classmates. Charlie C. Reposar Jr. derived the inverse kinematics equations. Shan Andrei G. Perez and Xainna Anne Zellenne L. Bascon handled testing and documentation.
+Kenneth Aldrin C. Contridas developed the wrist software from a template shared by classmates. Charlie C. Reposar Jr. derived the inverse kinematics equations. Rohanne James T. Paquibot designed and fabricated the mechanical wrist. Shan Andrei G. Perez and Xainna Anne Zellenne L. Bascon handled testing and documentation.
 
 See [credits and acknowledgments](CREDITS.md) for the tools and project background.
 

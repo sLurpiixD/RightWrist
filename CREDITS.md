@@ -4,6 +4,7 @@
 | --- | --- |
 | Right Wrist software development | Kenneth Aldrin C. Contridas ([@sLurpiixD](https://github.com/sLurpiixD)) |
 | Mathematical modeling and inverse kinematics derivation | Charlie C. Reposar Jr. |
+| Mechanical Design and Fabrication | Rohanne James T. Paquibot |
 | Testing and documentation | Shan Andrei G. Perez and Xainna Anne Zellenne L. Bascon |
 
 ## Acknowledgments
