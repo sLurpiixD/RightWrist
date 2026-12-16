@@ -463,6 +463,7 @@ namespace head_control
         }
 
         private Label _neutralHint;
+        private CheckBox _withoutNeutral;
 
         private void StyleButtons()
         {
@@ -490,6 +491,40 @@ namespace head_control
                 AutoSize = true, Location = new Point(216, 663), Font = Body(10f), ForeColor = Bone
             };
             tabPage1.Controls.Add(_neutralHint);
+            var check = new Button
+            {
+                Name = "btnCheckIk", Text = "Check IK",
+                Location = new Point(22, 704), Size = new Size(178, 40)
+            };
+            StyleOutlineButton(check);
+            check.Click += CheckIk_Click;
+            tabPage1.Controls.Add(check);
+            tabPage1.Controls.Add(new Label
+            {
+                Text = "Compare the displayed IK with the joint coordinates. Tracking stays live.",
+                AutoSize = true, Location = new Point(216, 715), Font = Body(10f), ForeColor = Bone
+            });
+            _withoutNeutral = new CheckBox
+            {
+                Text = "Record without neutral", AutoSize = true, ForeColor = Amber,
+                Font = Body(10f), Location = new Point(22, 762)
+            };
+            _withoutNeutral.CheckedChanged += delegate
+            {
+                lock (_ikLock)
+                {
+                    _ignoreNeutral = _withoutNeutral.Checked;
+                    _capture = null;
+                    _displayedPose = null;
+                }
+                RefreshRangeCells();
+            };
+            tabPage1.Controls.Add(_withoutNeutral);
+            tabPage1.Controls.Add(new Label
+            {
+                Text = "Applies to the checker, CSV and IK range only. Servo control keeps its calibration.",
+                AutoSize = true, Location = new Point(245, 764), Font = Body(10f), ForeColor = Bone
+            });
             StyleDangerButton(btnEstop);
         }
 

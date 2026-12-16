@@ -1,3 +1,7 @@
+// Right Wrist software by Kenneth Aldrin C. Contridas, adapted from a template shared by classmates.
+// IK derivation by Charlie C. Reposar Jr.
+// Testing and documentation by Shan Andrei G. Perez and Xainna Anne Zellenne L. Bascon.
+// See CREDITS.md for acknowledgments.
 using System;
 using System.ComponentModel;
 using System.Drawing;
@@ -15,15 +19,32 @@ namespace head_control
 {
     public partial class Form1 : Form
     {
+        private enum ReferenceMode { None, Automatic, Manual }
+        private bool _ignoreNeutral;
+        private ReferenceMode RecordingMode => _ignoreNeutral || _reference == null
+            ? ReferenceMode.None : _reference.Mode;
+
+        private static string ModeLabel(ReferenceMode mode)
+        {
+            if (mode == ReferenceMode.Manual) return "Manual 90°";
+            if (mode == ReferenceMode.Automatic) return "Auto neutral";
+            return "No neutral";
+        }
+
         private sealed class WristCapture
         {
             public BodySnapshot Raw, Solver;
             public ulong Id;
             public long SensorTicks;
             public int Tick;
-            public float Pitch, Yaw;
+            public float[] Angles;
+            public WristCapture Reference;
+            public ReferenceMode Mode;
         }
         private volatile WristCapture _capture;
+        private WristCapture _displayedPose;
+        private TextBox _checkResults;
+        private WristCapture _reference;
         private KinectSensor _sensor;
         private MultiSourceFrameReader _colorReader;
         private BodyFrameReader _bodyReader;
@@ -45,7 +66,7 @@ namespace head_control
         private readonly Timer _sendTimer = new Timer();
         private int _sequence;
         private volatile bool _outputEnabled;
-        private bool _recordIkRange;
+        private volatile bool _recordIkRange;
         private int _lastUiTick;
         private int _lastIkTick;
         private int _lastBodySeenTick;
@@ -327,7 +348,10 @@ namespace head_control
             int nowTick = Environment.TickCount;
             Body chosen = SelectPrimaryBody();
             BodySnapshot raw = BodySnapshot.FromBody(chosen);
-            _latestPose = raw == null ? null : new WristCapture { Raw = raw, Tick = nowTick };
+            var current = raw == null ? null : new WristCapture {
+                Raw = raw, Tick = nowTick, Id = chosen.TrackingId, SensorTicks = sensorTicks
+            };
+            _latestPose = current;
             if (raw == null)
             {
                 _capture = null;
@@ -339,7 +363,7 @@ namespace head_control
                 _lockedBodyId = 0;
                 UiInvoke(delegate
                 {
-                    UpdateJointPositions(null);
+
                     SetTrackingStatus(DescribeNoBody(chosen));
                 });
                 return;
@@ -357,45 +381,57 @@ namespace head_control
                         if (!_ik.IsCalibrated)
                         {
                             _ik.Calibrate(raw);
-                            UiInvoke(delegate { SetCalibrationStatus("Calibration: straight wrist captured"); });
+                            current.Mode = ReferenceMode.Automatic;
+                            _reference = current;
+                            _capture = null;
+                            UiInvoke(delegate { SetCalibrationStatus("Auto neutral captured"); });
                         }
                     }
                 }
                 else
                 {
-                    UiInvoke(delegate { SetCalibrationStatus("Calibration: straighten wrist and show fingertips and thumb"); });
+                    UiInvoke(delegate { SetCalibrationStatus("No neutral yet. Recording is available with valid wrist tracking."); });
                 }
             }
 
             bool accepted;
             bool palmSideJump;
-            lock (_ikLock)
-                accepted = _ik.AcceptWristFrame(raw, out palmSideJump);
-
-            if (!accepted) _capture = null;
-            if (accepted)
-                _smoothedSnapshot = _smoothFactor <= 0.001f
-                    ? raw
-                    : BodySnapshot.Lerp(_smoothedSnapshot, raw, 1f - _smoothFactor);
-            BodySnapshot snapshot = accepted ? _smoothedSnapshot : raw;
-
+            BodySnapshot snapshot;
             int now = nowTick;
-            bool reachable = accepted;
-            if (accepted && now - _lastIkTick >= Math.Max(20, 1000 / Math.Max(1, _ikRateHz)))
+            bool reachable;
+            lock (_ikLock)
             {
-                _lastIkTick = now;
-                IkResult result;
-                lock (_ikLock)
-                    result = _ik.Solve(snapshot, _angles, out reachable);
-                _angles = result.Angles;
-                _capture = reachable ? new WristCapture {
-                    Raw = raw, Solver = snapshot, Tick = now, Id = chosen.TrackingId,
-                    SensorTicks = sensorTicks, Pitch = _angles[(int)ServoIndex.RWristPitch],
-                    Yaw = _angles[(int)ServoIndex.RWristYaw]
-                } : null;
+                accepted = _ik.AcceptWristFrame(raw, out palmSideJump);
+                bool measuringOnly = !_ik.IsCalibrated &&
+                    raw.TryGetWristFrame(out _, out _, out _, out _, out _);
+                if (!accepted && !measuringOnly) _capture = null;
+                if (accepted)
+                    _smoothedSnapshot = _smoothFactor <= 0.001f
+                        ? raw
+                        : BodySnapshot.Lerp(_smoothedSnapshot, raw, 1f - _smoothFactor);
+                snapshot = accepted ? _smoothedSnapshot : raw;
+                reachable = accepted;
+                if (measuringOnly) reachable = _capture != null;
+                if ((accepted || measuringOnly) && now - _lastIkTick >= Math.Max(20, 1000 / Math.Max(1, _ikRateHz)))
+                {
+                    _lastIkTick = now;
+                    if (accepted)
+                        _angles = _ik.Solve(snapshot, _angles, out reachable).Angles;
 
-                if (_recordIkRange && reachable)
-                    RecordIkRange();
+                    ReferenceMode mode = RecordingMode;
+                    float[] recorded = mode == ReferenceMode.None
+                        ? IkSolver.MeasureWithoutNeutral(snapshot)
+                        : (reachable ? _angles : null);
+                    if (measuringOnly) reachable = recorded != null;
+                    var capture = recorded == null ? null : new WristCapture {
+                        Raw = raw, Solver = snapshot, Tick = now, Id = chosen.TrackingId,
+                        SensorTicks = sensorTicks, Angles = recorded, Mode = mode,
+                        Reference = mode == ReferenceMode.None ? null : _reference
+                    };
+                    _capture = capture;
+                    if (_recordIkRange && capture != null)
+                        RecordIkRange(capture);
+                }
             }
             if (_skeletonOverlay)
                 DrawSkeleton(snapshot);
@@ -415,7 +451,7 @@ namespace head_control
 
                 UiInvoke(delegate
                 {
-                    UpdateJointPositions(raw);
+
                     UpdateDisplays(display, reach, palmSideJump);
                     vizView.SetPose(tracked, trackedValid, solved);
                     vizView.SetDebugText(ikDebug);
@@ -423,16 +459,23 @@ namespace head_control
             }
         }
 
+        private bool CanCapture(WristCapture pose)
+        {
+            return pose != null && pose.Mode == RecordingMode && _capture != null &&
+                (pose.Reference == null || pose.Reference == _reference) &&
+                unchecked((uint)(Environment.TickCount - pose.Tick)) <= 350;
+        }
+
         private void SaveWristPose(object sender, EventArgs e)
         {
-            WristCapture pose = _capture;
-            if (pose == null || unchecked((uint)(Environment.TickCount - pose.Tick)) > 350)
+            WristCapture pose = _displayedPose;
+            if (!CanCapture(pose))
             {
-                MessageBox.Show(this, "Calibrate and hold a tracked wrist pose before saving.");
+                MessageBox.Show(this, "Hold a tracked wrist pose before saving.");
                 return;
             }
             using (var dialog = new SaveFileDialog { Filter = "CSV files (*.csv)|*.csv",
-                FileName = "wrist-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".csv" })
+                FileName = "wrist-" + pose.Mode + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".csv" })
             {
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
                 try { System.IO.File.WriteAllText(dialog.FileName, FormatPose(pose)); }
@@ -449,24 +492,40 @@ namespace head_control
             var culture = System.Globalization.CultureInfo.InvariantCulture;
             string prefix = pose.Id.ToString(culture) + "," + pose.SensorTicks.ToString(culture) + ",";
             string[] names = { "ElbowRight", "WristRight", "HandRight", "HandTipRight", "ThumbRight" };
-            foreach (string stage in new[] { "raw", "solver" })
+            foreach (string stage in new[] { "raw", "solver", "neutral" })
             {
-                BodySnapshot sample = stage == "raw" ? pose.Raw : pose.Solver;
+                if (stage == "neutral" && pose.Reference == null) continue;
+                WristCapture source = stage == "neutral" ? pose.Reference : pose;
+                BodySnapshot sample = stage == "solver" ? source.Solver : source.Raw;
+                string rowPrefix = source.Id.ToString(culture) + "," + source.SensorTicks.ToString(culture) + ",";
                 Vector3[] points = sample.ToArray();
                 bool[] valid = sample.ToValidityArray();
                 for (int i = 0; i < names.Length; i++)
                 {
-                    csv.Append(prefix).Append(stage).Append(',').Append(names[i]);
-                    if (valid[i])
+                    csv.Append(rowPrefix).Append(stage).Append(',').Append(names[i]);
+                    if (valid[i] && (i != 2 || stage == "raw" || sample.HandRTracked))
                         csv.AppendFormat(culture, ",{0:R},{1:R},{2:R},", points[i].X, points[i].Y, points[i].Z);
                     else
                         csv.Append(",,,,");
                     csv.AppendLine();
                 }
             }
-            csv.Append(prefix).Append("output,RWristPitch,,,,").AppendLine(pose.Pitch.ToString("R", culture));
-            csv.Append(prefix).Append("output,RWristYaw,,,,").AppendLine(pose.Yaw.ToString("R", culture));
+            Vector2 current = Atan2Angles(pose.Solver);
+            AppendMeasurement(csv, prefix, "ik", current);
+            if (pose.Reference != null)
+                AppendMeasurement(csv, prefix, "delta", current - Atan2Angles(pose.Reference.Raw));
+            csv.Append(prefix).Append("output,RWristPitch,,,,").AppendLine(pose.Angles[(int)ServoIndex.RWristPitch].ToString("R", culture));
+            csv.Append(prefix).Append("output,RWristYaw,,,,").AppendLine(pose.Angles[(int)ServoIndex.RWristYaw].ToString("R", culture));
+            csv.Append(prefix).Append("reference,").Append(pose.Mode).AppendLine(",,,,");
             return csv.ToString();
+        }
+
+        private static void AppendMeasurement(StringBuilder csv, string prefix, string stage, Vector2 value)
+        {
+            var culture = System.Globalization.CultureInfo.InvariantCulture;
+            csv.Append(prefix).Append(stage).Append(",RWristPitch,,,,").AppendLine(float.IsNaN(value.X) ? "" : value.X.ToString("R", culture));
+            csv.Append(prefix).Append(stage).Append(",RWristYaw,,,,").AppendLine(
+                float.IsNaN(value.Y) ? "" : value.Y.ToString("R", culture));
         }
 
         private Body SelectPrimaryBody()
@@ -686,22 +745,27 @@ namespace head_control
 
             Vector3 v = position.Value;
             return string.Format(
-                "{0}\r\nX  {1:0.000}\r\nY  {2:0.000}\r\nZ  {3:0.000}",
+                "{0}\r\nX  {1:0.000000}\r\nY  {2:0.000000}\r\nZ  {3:0.000000}",
                 name, v.X, v.Y, v.Z);
         }
 
-        private static string WristAngleText(float[] ik, float[] targets, bool calibrated)
+        private static string Reading(float value)
         {
-            int pitch = (int)ServoIndex.RWristPitch;
-            int yaw = (int)ServoIndex.RWristYaw;
-            // Extension and radial deviation increase the displayed angle from 90 degrees.
-            return string.Format("Axis   Angle    IK  Target\r\nPitch  {0,5} {1,5:F0}  {2,6}\r\nYaw    {3,5} {4,5:F0}  {5,6}",
-                calibrated ? (90f + (ik[pitch] - RobotConfig.Servos[pitch].Neutral)).ToString("F0") : "--",
-                ik[pitch], targets == null ? "--" : SerialLink.ToWireAngle(targets[pitch]).ToString(),
-                calibrated ? (90f - (ik[yaw] - RobotConfig.Servos[yaw].Neutral)).ToString("F0") : "--",
-                ik[yaw], targets == null ? "--" : SerialLink.ToWireAngle(targets[yaw]).ToString())
-                + (targets == null ? "\r\nSet straight pose in Servo Control." : "");
+            return float.IsNaN(value) ? "--" : value.ToString("F3");
         }
+
+        private static string WristAngleText(WristCapture pose, float[] targets)
+        {
+            Vector2 missing = new Vector2(float.NaN, float.NaN);
+            Vector2 current = pose == null ? missing : Atan2Angles(pose.Solver);
+            Vector2 delta = pose?.Reference == null ? missing : current - Atan2Angles(pose.Reference.Raw);
+            return string.Format("Axis     Angle        IK     Delta Target\r\nPitch {0,8} {1,9} {2,9} {3,6}\r\nYaw   {4,8} {5,9} {6,9} {7,6}",
+                Reading(90f + delta.X), Reading(current.X), Reading(delta.X),
+                targets == null ? "--" : SerialLink.ToWireAngle(targets[(int)ServoIndex.RWristPitch]).ToString(),
+                Reading(90f + delta.Y), Reading(current.Y), Reading(delta.Y),
+                targets == null ? "--" : SerialLink.ToWireAngle(targets[(int)ServoIndex.RWristYaw]).ToString());
+        }
+
         private string BuildIkDebugText(BodySnapshot tracked, Vector3[] solved)
         {
             StringBuilder sb = new StringBuilder();
@@ -778,21 +842,170 @@ namespace head_control
 
         private void SendTimer_Tick(object sender, EventArgs e)
         {
-            float[] ik = _angles;
+            // Display one published solve, even when UI, IK and serial rates differ.
+            WristCapture pose;
+            float[] ik;
+            lock (_ikLock)
+            {
+                pose = _capture;
+                ik = _angles;
+            }
+            bool fresh = pose != null && unchecked((uint)(Environment.TickCount - pose.Tick)) <= 350;
+            _displayedPose = fresh ? pose : null;
+            labelPositionsTitle.Text = fresh ? "IK joint positions (m)" : "Raw positions (m) - no current IK";
+            UpdateJointPositions(fresh ? pose.Solver : _latestPose?.Raw);
             float[] targets = _manualTarget;
             if (targets == null && HasStraightReference())
                 targets = BuildOutputAngles(ik);
             if (targets == null && chkOutput.Checked)
                 chkOutput.Checked = false;
-            string readout = WristAngleText(ik, targets, _ik.IsCalibrated);
+            bool unreferenced = fresh && pose.Mode == ReferenceMode.None;
+            string readout = WristAngleText(_displayedPose, targets);
+            if (unreferenced && targets != null) readout += "\r\nTarget uses servo calibration.";
+
+            labelAnglesTitle.Text = fresh ? "IK atan2 (deg) / " + ModeLabel(pose.Mode) : "IK atan2 (deg) - held";
+            if (fresh && pose.Solver.TryGetWristFrame(out _, out _, out _, out _, out _, out bool usesTip) && !usesTip)
+                labelAnglesTitle.Text = "Hand fallback / atan2 IK unavailable";
             if (angWristR.Text != readout) angWristR.Text = readout;
-            if (lblVizAngles.Text != readout) lblVizAngles.Text = readout;
+            string vizReadout = fresh ? readout + "\r\n" + ModeLabel(pose.Mode) : readout;
+            if (lblVizAngles.Text != vizReadout) lblVizAngles.Text = vizReadout;
 
             if (!_serial.IsOpen) return;
             lblSerialStatus.Text = _serial.Status;
             if (targets != null && (_manualTarget != null || _outputEnabled))
                 _serial.EnqueueAngles(targets, ++_sequence, _scope);
         }
+        private void CheckIk_Click(object sender, EventArgs e)
+        {
+            WristCapture pose = _displayedPose;
+            if (!CanCapture(pose))
+            {
+                _neutralHint.Text = "Hold a tracked wrist pose and retry. A neutral pose is optional.";
+                return;
+            }
+
+            if (_checkResults == null || _checkResults.IsDisposed)
+            {
+                var window = new Form
+                {
+                    Text = "Right wrist | IK checker", StartPosition = FormStartPosition.CenterParent,
+                    ClientSize = new Size(770, 570), BackColor = Ink, Padding = new Padding(14)
+                };
+                _checkResults = new TextBox
+                {
+                    Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, WordWrap = false,
+                    ScrollBars = ScrollBars.Both, Font = Telemetry(11f), BorderStyle = BorderStyle.None,
+                    BackColor = Ink, ForeColor = Mint
+                };
+                window.Controls.Add(_checkResults);
+                window.Show(this);
+            }
+            _checkResults.Text = FormatIkCheck(pose);
+            _checkResults.Select(0, 0);
+            _checkResults.ScrollToCaret();
+            _checkResults.FindForm().Activate();
+            _neutralHint.Text = "IK snapshot captured. Click Check IK again to update it.";
+        }
+
+        // Keep the manual worksheet's intermediate products in double precision.
+        private struct ManualVector
+        {
+            public readonly double X, Y, Z;
+            public ManualVector(double x, double y, double z) { X = x; Y = y; Z = z; }
+            public ManualVector(Vector3 end, Vector3 wrist)
+                : this((double)end.X - wrist.X, (double)end.Y - wrist.Y, (double)end.Z - wrist.Z) { }
+            public double Dot(ManualVector b) => X * b.X + Y * b.Y + Z * b.Z;
+            public double Length => Math.Sqrt(Dot(this));
+            public ManualVector Cross(ManualVector b) =>
+                new ManualVector(Y * b.Z - Z * b.Y, Z * b.X - X * b.Z, X * b.Y - Y * b.X);
+        }
+
+        private static Vector2 Atan2Angles(BodySnapshot sample, StringBuilder points = null, string title = null)
+        {
+            Vector2 missing = new Vector2(float.NaN, float.NaN);
+            if (!sample.TryGetWristFrame(out _, out _, out _, out _, out _, requireTip: true))
+            {
+                points?.AppendLine(title + " / Atan2 IK requires a valid hand tip, thumb, wrist and elbow.");
+                return missing;
+            }
+
+            var A = new ManualVector(sample.HandTipR, sample.WristR);
+            var B = new ManualVector(sample.ThumbR, sample.WristR);
+            var C = new ManualVector(sample.ElbowR, sample.WristR);
+            var P = A.Cross(B);
+            if (C.Length == 0 || P.Length <= 1e-12 * A.Length * B.Length) return missing;
+
+            var Y = P.Cross(A);
+            // Project the forearm onto the orthogonal hand axes.
+            double a = C.Dot(A) / A.Length;
+            double y = C.Dot(Y) / Y.Length;
+            double p = C.Dot(P) / P.Length;
+            double ch = Math.Sqrt(a * a + y * y);
+            double pitch = Math.Atan2(-p, ch) * 180 / Math.PI;
+            // Absolute longitudinal projection preserves the paper's +/-90 degree yaw range.
+            double yaw = ch <= 1e-10 * C.Length
+                ? double.NaN : Math.Atan2(-y, Math.Abs(a)) * 180 / Math.PI;
+
+            if (points != null)
+            {
+                points.AppendLine(title + "   (metres)          X              Y              Z");
+                AppendPoint(points, "Hand tip", sample.HandTipR);
+                AppendPoint(points, "Thumb", sample.ThumbR);
+                AppendPoint(points, "Wrist", sample.WristR);
+                AppendPoint(points, "Elbow", sample.ElbowR);
+                points.AppendFormat("P = A x B        {0,15:F9}{1,15:F9}{2,15:F9}\r\n", P.X, P.Y, P.Z);
+                points.AppendFormat("Y = P x A        {0,15:F9}{1,15:F9}{2,15:F9}\r\n", Y.X, Y.Y, Y.Z);
+                points.AppendFormat("|P| = {0:G9}   |Y| = {1:G9}   |C| = {2:G9}\r\n", P.Length, Y.Length, C.Length);
+                points.AppendFormat("P.C = {0:G9}   Y.C = {1:G9}   Ch = {2:G9}\r\n", P.Dot(C), Y.Dot(C), ch);
+                points.AppendFormat("a = {0:G9}   y = {1:G9}   p = {2:G9}\r\n", a, y, p);
+                if (a > 0) points.AppendLine("Yaw beyond 90 degrees is folded into the paper's range.");
+                points.AppendLine();
+            }
+            return new Vector2((float)pitch, (float)yaw);
+        }
+
+        private static void AppendPoint(StringBuilder text, string name, Vector3 point)
+        {
+            text.AppendFormat("{0,-16}{1,15:F9}{2,15:F9}{3,15:F9}\r\n", name, point.X, point.Y, point.Z);
+        }
+
+        private static string FormatIkCheck(WristCapture pose)
+        {
+            var points = new StringBuilder();
+            Vector2 neutral = pose.Reference == null ? Vector2.Zero : Atan2Angles(pose.Reference.Raw, points, "NEUTRAL");
+            Vector2 current = Atan2Angles(pose.Solver, points, "CURRENT");
+            Vector2 change = current - neutral;
+            Vector2 actual = new Vector2(pose.Angles[(int)ServoIndex.RWristPitch], pose.Angles[(int)ServoIndex.RWristYaw]);
+            var text = new StringBuilder();
+            text.AppendLine("IK SNAPSHOT   /   " + ModeLabel(pose.Mode) + "   /   sensor ticks " + pose.SensorTicks);
+            text.AppendLine("Degrees                          Pitch            Yaw");
+            AppendCheckRow(text, "IK (current)", current);
+            if (pose.Reference != null)
+            {
+                AppendCheckRow(text, "Neutral IK", neutral);
+                AppendCheckRow(text, "Delta", change);
+                AppendCheckRow(text, "Angle (90 + delta)", new Vector2(90f, 90f) + change);
+            }
+            else text.AppendLine("No neutral. Angle and Delta are unavailable.");
+            AppendCheckRow(text, "Controller IK", actual);
+            if (!float.IsNaN(change.X) && float.IsNaN(change.Y))
+                text.AppendLine("Yaw is undefined for a vertical or unstable projection.");
+            text.AppendLine().Append(points);
+            text.AppendLine("A = tip - wrist, B = thumb - wrist, C = elbow - wrist");
+            text.AppendLine("P = A x B, Y = P x A. Projections: a = C.A / |A|, y = C.Y / |Y|, p = C.P / |P|");
+            text.AppendLine("Ch = sqrt(a*a + y*y). Pitch = atan2(-p, Ch) * 180 / pi");
+            text.AppendLine("Yaw = atan2(-y, abs(a)) * 180 / pi");
+            text.AppendLine("Controller IK uses its own signs, calibration and limits.");
+            text.AppendLine("Select and copy any rows. Click Check IK to capture another pose.");
+            return text.ToString();
+        }
+
+        private static void AppendCheckRow(StringBuilder text, string name, Vector2 value)
+        {
+            text.AppendFormat("{0,-23}{1,15:F6}{2,15:F6}\r\n", name, float.IsNaN(value.X) ? "--" : value.X.ToString("F6"),
+                float.IsNaN(value.Y) ? "--" : value.Y.ToString("F6"));
+        }
+
         private void ApplyManualPosition(object sender, EventArgs e)
         {
             if (!_manualMode.Checked) return;
@@ -926,11 +1139,15 @@ namespace head_control
                         : "Neutral unavailable: show elbow, wrist, hand tip and thumb.");
                     return;
                 }
+                _reference = new WristCapture {
+                    Raw = pose.Raw, Id = pose.Id, SensorTicks = pose.SensorTicks, Mode = ReferenceMode.Manual
+                };
                 _smoothedSnapshot = pose.Raw;
                 _angles = IkSolver.NeutralAngles();
                 _capture = null;
             }
-            SetCalibrationStatus("Neutral set: pitch 90\u00B0 / yaw 90\u00B0 at " + DateTime.Now.ToString("HH:mm:ss"));
+            _withoutNeutral.Checked = false;
+            SetCalibrationStatus("Manual neutral set: pitch 90\u00B0 / yaw 90\u00B0 at " + DateTime.Now.ToString("HH:mm:ss"));
         }
 
         private void btnEstop_Click(object sender, EventArgs e)
@@ -939,6 +1156,7 @@ namespace head_control
             _outputEnabled = false;
             chkOutput.Checked = false;
             _angles = IkSolver.NeutralAngles();
+            _capture = null;
             float[] park = IkSolver.NeutralAngles();
             park[(int)ServoIndex.RWristPitch] = RobotConfig.WristPitchMin;
             park[(int)ServoIndex.RWristYaw] = RobotConfig.WristYawCenter;
@@ -978,35 +1196,38 @@ namespace head_control
                 config.Name, offset, _angles[index], config.TposeAngle);
         }
 
-        private void RecordIkRange()
+        private struct RecordedRange
         {
-            for (int i = 0; i < _profile.ActiveServoIndices.Length; i++)
-            {
-                int index = _profile.ActiveServoIndices[i];
-                ServoConfig c = RobotConfig.Servos[index];
-                float angle = _angles[index];
+            public float Min, Max;
+            public bool HasValue;
 
-                if (!c.HasObservedIkRange)
-                {
-                    c.ObservedIkMin = angle;
-                    c.ObservedIkMax = angle;
-                    c.HasObservedIkRange = true;
-                }
-                else
-                {
-                    if (angle < c.ObservedIkMin)
-                        c.ObservedIkMin = angle;
-                    if (angle > c.ObservedIkMax)
-                        c.ObservedIkMax = angle;
-                }
+            public void Include(float angle)
+            {
+                Min = HasValue ? Math.Min(Min, angle) : angle;
+                Max = HasValue ? Math.Max(Max, angle) : angle;
+                HasValue = true;
             }
+        }
+
+        private readonly RecordedRange[,] _ranges =
+            new RecordedRange[Enum.GetValues(typeof(ReferenceMode)).Length, RobotConfig.ServoCount];
+
+        private void RecordIkRange(WristCapture pose)
+        {
+            Vector2 current = Atan2Angles(pose.Solver);
+            if (!float.IsNaN(current.X)) _ranges[(int)pose.Mode, (int)ServoIndex.RWristPitch].Include(current.X);
+            if (!float.IsNaN(current.Y)) _ranges[(int)pose.Mode, (int)ServoIndex.RWristYaw].Include(current.Y);
         }
 
         private void btnResetRange_Click(object sender, EventArgs e)
         {
-            RobotConfig.ResetObservedRanges();
+            lock (_ikLock)
+            {
+                foreach (int index in _profile.ActiveServoIndices)
+                    _ranges[(int)RecordingMode, index] = default(RecordedRange);
+            }
             RefreshRangeCells();
-            lblSerialStatus.Text = "IK range reset";
+            lblSerialStatus.Text = ModeLabel(RecordingMode) + " range reset";
         }
 
         private void RefreshRangeCells()
@@ -1014,6 +1235,8 @@ namespace head_control
             if (dgvServoConfig == null || dgvServoConfig.Rows.Count == 0)
                 return;
 
+            ReferenceMode mode = RecordingMode;
+            groupBoxOutput.Text = "Output and conditioning  ·  IK range  ·  " + ModeLabel(mode);
             foreach (DataGridViewRow row in dgvServoConfig.Rows)
             {
                 if (row.IsNewRow)
@@ -1025,13 +1248,11 @@ namespace head_control
                 if (index < 0 || index >= RobotConfig.ServoCount)
                     continue;
 
-                ServoConfig c = RobotConfig.Servos[index];
-                row.Cells[14].Value = c.HasObservedIkRange
-                    ? c.ObservedIkMin.ToString("0.0") : string.Empty;
-                row.Cells[15].Value = c.HasObservedIkRange
-                    ? c.ObservedIkMax.ToString("0.0") : string.Empty;
-                row.Cells[16].Value = c.HasObservedIkRange
-                    ? (c.ObservedIkMax - c.ObservedIkMin).ToString("0.0") : string.Empty;
+                RecordedRange range;
+                lock (_ikLock) range = _ranges[(int)mode, index];
+                row.Cells[14].Value = range.HasValue ? range.Min.ToString("0.0") : string.Empty;
+                row.Cells[15].Value = range.HasValue ? range.Max.ToString("0.0") : string.Empty;
+                row.Cells[16].Value = range.HasValue ? (range.Max - range.Min).ToString("0.0") : string.Empty;
             }
         }
 

@@ -2,6 +2,12 @@
 
 This Windows application tracks the right forearm and hand and sends two servo targets, wrist pitch and wrist yaw. Use it as the wrist component of a larger arm controller.
 
+## Team
+
+Kenneth Aldrin C. Contridas developed the wrist software from a template shared by classmates. Charlie C. Reposar Jr. derived the inverse kinematics equations. Shan Andrei G. Perez and Xainna Anne Zellenne L. Bascon handled testing and documentation.
+
+See [credits and acknowledgments](CREDITS.md) for the tools and project background.
+
 ## Clone and build
 
 Use 64-bit Windows, Git with Git LFS, Visual Studio with the .NET desktop development workload and .NET Framework 4.8 targeting pack, and the Microsoft Kinect for Windows SDK 2.0. The SDK supplies Microsoft.Kinect.dll. Git LFS supplies the Emgu/OpenCV DLLs.
@@ -15,6 +21,19 @@ git lfs fsck
 ```
 
 Open `RightWrist.sln`, select **Release | Any CPU** and build. Start the app with the serial port disconnected and **Enable Angle Output** unchecked. Build output goes to `Kinect V2 Joint Tracking/bin/Demos`. Keep the native DLLs beside the EXE. A missing Microsoft.Kinect reference usually means the SDK is missing or Visual Studio needs reopening after installation. If an Emgu DLL opens as a small text pointer, check the output of `git lfs pull` before rebuilding.
+
+## Verify pitch and yaw
+
+Choose **Check IK** to capture one frame. Use the **CURRENT** joint coordinates and compare your manual calculation with **IK (current)**. The GUI uses the two-argument arctangent in [Form1.cs](Kinect%20V2%20Joint%20Tracking/kinecttouch/Form1.cs). Search for **Atan2Angles** to inspect the projections and sign convention.
+
+| Reading | Meaning |
+| --- | --- |
+| IK | Signed angle from the current frame |
+| Delta | Current IK minus the captured neutral IK |
+| Angle | 90° plus Delta |
+| Target | Servo command in degrees |
+
+Use **Set Neutral 90** before comparing Delta or Angle. The controller applies its own calibration and limits. Agreement with a manual calculation checks the arithmetic. Measuring physical wrist accuracy requires an independent reference.
 
 ## Connect the wrist to the arm application
 

@@ -30,6 +30,13 @@ namespace head_control
         public bool TryGetWristFrame(out Vector3 forearm, out Vector3 direction,
                                      out Vector3 side, out Vector3 normal, out WristView view, bool requireTip = false)
         {
+            return TryGetWristFrame(out forearm, out direction, out side, out normal, out view, out _, requireTip);
+        }
+
+        internal bool TryGetWristFrame(out Vector3 forearm, out Vector3 direction,
+            out Vector3 side, out Vector3 normal, out WristView view, out bool usesTip, bool requireTip = false)
+        {
+            usesTip = false;
             forearm = direction = side = normal = Vector3.Zero;
             view = WristView.Unavailable;
             if (!ElbowRValid || !WristRTracked || !ThumbRTracked) return false;
@@ -48,6 +55,7 @@ namespace head_control
             float agreement = hasTip && hasHand ? Vector3.Dot(tip / tipLength, hand / handLength) : -1f;
             if (hasTip && hasHand && agreement < 0.85f) hasTip = false;
             if (!hasTip && (requireTip || !hasHand)) return false;
+            usesTip = hasTip;
             direction = hasTip ? tip / tipLength : hand / handLength;
             // The thumb supplies the sideways axis of the palm.
             Vector3 thumb = ThumbR - WristR;
@@ -264,10 +272,22 @@ namespace head_control
 
             float pitch, yaw;
             MeasureBend(forearm, direction, side, normal, out pitch, out yaw);
-            SetWristAngle(result.Angles, ServoIndex.RWristPitch, pitch - _neutralPitch);
-            SetWristAngle(result.Angles, ServoIndex.RWristYaw, yaw - _neutralYaw);
+            result.Angles[(int)ServoIndex.RWristPitch] = MapWristAngle(ServoIndex.RWristPitch, pitch - _neutralPitch);
+            result.Angles[(int)ServoIndex.RWristYaw] = MapWristAngle(ServoIndex.RWristYaw, yaw - _neutralYaw);
             result.ReachOk = reachOk = true;
             return result;
+        }
+
+        // Measurement only. Never feed this array to the serial output.
+        internal static float[] MeasureWithoutNeutral(BodySnapshot sample)
+        {
+            if (!sample.TryGetWristFrame(out Vector3 forearm, out Vector3 direction,
+                out Vector3 side, out Vector3 normal, out _)) return null;
+            MeasureBend(forearm, direction, side, normal, out float pitch, out float yaw);
+            float[] angles = NeutralAngles();
+            angles[(int)ServoIndex.RWristPitch] = MapWristAngle(ServoIndex.RWristPitch, pitch);
+            angles[(int)ServoIndex.RWristYaw] = MapWristAngle(ServoIndex.RWristYaw, yaw);
+            return angles;
         }
 
         public static float[] NeutralAngles()
@@ -308,14 +328,14 @@ namespace head_control
             return (angles[(int)index] - config.Neutral) * (config.Invert ? -1f : 1f);
         }
 
-        private static void SetWristAngle(float[] angles, ServoIndex index, float bend)
+        internal static float MapWristAngle(ServoIndex index, float bend)
         {
             ServoConfig config = RobotConfig.Servos[(int)index];
             float angle = config.Neutral + (config.Invert ? -bend : bend);
             float offset = config.TposeAngle - config.Neutral + config.ZeroOffset;
             float min = RobotConfig.UseServoLimits ? config.Min - offset : RobotConfig.ReleasedMin;
             float max = RobotConfig.UseServoLimits ? config.Max - offset : RobotConfig.ReleasedMax;
-            angles[(int)index] = Math.Max(min, Math.Min(max, angle));
+            return Math.Max(min, Math.Min(max, angle));
         }
     }
 }
