@@ -1,6 +1,17 @@
-# Kinect v2 right wrist
+# Right Wrist · Kinect v2
 
-This Windows application tracks the right forearm and hand and sends two servo targets, wrist pitch and wrist yaw. Use it as the wrist component of a larger arm controller.
+This Windows application tracks the right forearm and hand with Kinect v2, calculates wrist pitch and yaw, and sends servo targets to an Arduino Uno. It can run independently or as part of an upper-body robot.
+
+[Academic release v1.0.0](https://github.com/sLurpiixD/RightWrist/releases/tag/v1.0.0) · [Build and calibration](Kinect%20V2%20Joint%20Tracking/README_BUILDS.md) · [Team credits](CREDITS.md)
+
+## First run
+
+1. [Clone and build](#clone-and-build) the Visual Studio solution with Git LFS installed.
+2. Start with the serial port disconnected and **Enable Angle Output** unchecked.
+3. [Verify pitch and yaw](#verify-pitch-and-yaw) with **Check IK** before connecting the servos.
+4. [Check the hardware configuration](#check-the-hardware-configuration) for your controller.
+
+The GUI uses `atan2` for the displayed angles as of the post-defense update. The servo target is a command. The software does not measure the robot’s physical wrist angle.
 
 ## Team
 
