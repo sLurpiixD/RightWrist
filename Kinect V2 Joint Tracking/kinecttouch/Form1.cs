@@ -942,7 +942,7 @@ namespace head_control
             double y = C.Dot(Y) / Y.Length;
             double p = C.Dot(P) / P.Length;
             double ch = Math.Sqrt(a * a + y * y);
-            double pitch = Math.Atan2(-p, ch) * 180 / Math.PI;
+            double pitch = Math.Atan2(p, ch) * 180 / Math.PI;
             // Absolute longitudinal projection preserves the paper's +/-90 degree yaw range.
             double yaw = ch <= 1e-10 * C.Length
                 ? double.NaN : Math.Atan2(-y, Math.Abs(a)) * 180 / Math.PI;
@@ -994,7 +994,7 @@ namespace head_control
             text.AppendLine().Append(points);
             text.AppendLine("A = tip - wrist, B = thumb - wrist, C = elbow - wrist");
             text.AppendLine("P = A x B, Y = P x A. Projections: a = C.A / |A|, y = C.Y / |Y|, p = C.P / |P|");
-            text.AppendLine("Ch = sqrt(a*a + y*y). Pitch = atan2(-p, Ch) * 180 / pi");
+            text.AppendLine("Ch = sqrt(a*a + y*y). Pitch = atan2(p, Ch) * 180 / pi  (+ extension, - flexion)");
             text.AppendLine("Yaw = atan2(-y, abs(a)) * 180 / pi");
             text.AppendLine("Controller IK uses its own signs, calibration and limits.");
             text.AppendLine("Select and copy any rows. Click Check IK to capture another pose.");
