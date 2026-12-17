@@ -1,0 +1,158 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Right wrist · Kinematics worksheet</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#07181d;color:#f7efd9;font:16px/1.5 'Segoe UI',sans-serif;--line:#29434a;--mint:#84efcb;--gold:#ffc373;--dim:#abc1c3}main{max-width:1240px;margin:auto;padding:30px 4%}header,.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1,h2,h3{font-family:'Bahnschrift SemiCondensed','Segoe UI',sans-serif;font-weight:500;margin:0}h1{font-size:clamp(32px,5vw,50px);line-height:1.2}h2{font-size:24px}h3{font-size:20px}p{margin:7px 0 13px;color:var(--dim);font-size:14px}small,.tag{font:12px 'Cascadia Mono',monospace;letter-spacing:1px;color:var(--gold)}button,select,.file{font:inherit;font-size:14px;cursor:pointer;padding:8px 12px;border:1px solid #447079;background:#103239;color:#a2edfb}button:hover,.file:hover{background:#21505b}input,textarea{font:14px 'Cascadia Mono',monospace;background:#091d23;color:inherit;border:1px solid #38575d;padding:8px;width:100%;min-width:0}input:focus,textarea:focus{outline:2px solid var(--mint)}input[type=checkbox]{width:auto;accent-color:var(--mint)}section,details{border-top:1px solid var(--line);padding:16px 0}summary{cursor:pointer;color:#a2edfb}article{background:#10262c;padding:18px 21px;min-width:0}.layout{display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,1fr);gap:18px;margin:18px 0}.grid{display:grid;grid-template-columns:1.25fr repeat(3,1fr);gap:6px;align-items:center;font-size:14px;margin:12px 0}.grid span,.dim{color:var(--dim)}.settings{grid-template-columns:1.4fr 1fr 1fr}.val,b{color:var(--mint);font-weight:500}.val{font:clamp(17px,1.7vw,24px) 'Cascadia Mono',monospace}.eq,.calc{font:15px/1.65 'Cascadia Mono',Consolas,monospace;overflow-wrap:anywhere;white-space:pre-wrap}.calc{color:var(--dim);font-size:14px}.row{padding:10px 0;border-bottom:1px solid var(--line);break-inside:avoid}.step{margin:18px 0;background:#0b2026;padding:18px 22px}.step h3{color:var(--gold)}.warn{color:var(--gold)}td{overflow-wrap:anywhere}table{width:100%;text-align:right;border-collapse:collapse;font:15px 'Cascadia Mono',monospace}td,th{border-bottom:1px solid var(--line);padding:11px 0}th:first-child,td:first-child{text-align:left;color:var(--dim);font:14px 'Segoe UI'}textarea{margin:10px 0}svg{width:100%;height:auto}footer{font-size:13px;color:var(--dim)}@media(max-width:820px){.layout{grid-template-columns:1fr}article,.step{padding:13px}main{padding:16px 3%}.grid input{padding:6px 3px;font-size:13px}}
+@media print{body{background:white;--line:#bbb}*{color:black!important;background:white!important}button,.file,textarea,select,.noPrint,svg{display:none}main{padding:0}.layout{display:block}article{padding:4px}.grid{margin:4px 0}.grid input{border:none;padding:2px}.step{padding:0}h3{break-after:avoid}.eq,.calc{font-size:12px}details>summary{display:none}}
+</style><main>
+<header><div><small>KINECT V2 / RIGHT WRIST</small><h1>Kinematics worksheet</h1></div><div class="bar"><button id="example">Load example</button><button onclick="window.print()">Print / Save PDF</button></div></header>
+<p><strong>Pitch = 90° − θ.</strong> Extension is positive and flexion is negative. Measure θ between P (hand normal) and C (wrist to elbow).</p><div class="bar">Load sample coordinates <button id="ext">Extension +30°</button><button id="straight">Neutral</button><button id="flex">Flexion −30°</button></div>
+<div class="layout"><article>
+<div class="bar"><h2>Joint positions</h2><small>XYZ / m</small></div>
+<p>In Servo Control, choose <strong>Save pose CSV</strong>. Load that file under <strong>Current</strong> to fill both poses. For older files, load the calibration frame separately under Neutral. Leave all three Hand cells blank if unavailable.</p>
+<label><input type="checkbox" id="reference" checked> Use a neutral reference</label><p>GUI IK is the current signed bend. GUI Angle is 90° plus the change from neutral. Use solver coordinates from the same sensor frame, including Hand when available. Without a reference, Angle and servo predictions are unavailable.</p><div id="poses"></div>
+<label><input id="motor" type="checkbox"> Include controller prediction and forward kinematics</label><p>The 90° reference follows your mathematical convention. The controller applies its own calibration and inversion. Check the settings against the app.</p><details id="config"><summary>Servo settings &amp; angle limits</summary><div class="grid settings" id="settings"></div>
+<label><input type="checkbox" id="release" checked> Release angle limits (debug)</label>
+<p>Matches the startup defaults. Commands always use the mechanical bounds. The Uno sends pitch directly with no gear multiplier.</p></details>
+</article><article>
+<div class="bar"><h2>Angle check</h2><select aria-label="Display decimals" id="digits"><option value="3">3 decimals</option><option selected value="5">5 decimals</option><option value="8">8 decimals</option></select></div>
+<div id="results" aria-live="polite"></div>
+<section><h3>Check your manual IK</h3><p>Enter signed IK angles in degrees. The difference is your answer minus the calculated IK.</p>
+<div class="grid settings"><span>Axis</span><span>Your answer</span><span>Difference</span>Pitch<input id="mp" aria-label="Manual pitch" placeholder="°"><b id="dp"></b>Yaw<input id="my" aria-label="Manual yaw" placeholder="°"><b id="dy"></b></div></section>
+</article></div>
+<div class="bar"><h2>Worked solution</h2><small>ANGLES IN DEGREES</small></div>
+<p>Only displayed values are rounded. Use atan2(y, x) in degrees or multiply radians by 180/π.</p>
+<details><summary>Vector formulas and notation</summary><div class="eq">‖v‖ = √(vx² + vy² + vz²)     unit(v) = v / ‖v‖
+a · b = ax bx + ay by + az bz
+a × b = (ay bz − az by, az bx − ax bz, ax by − ay bx)
+clip(x, lo, hi) = max(lo, min(hi, x))</div></details>
+<div id="work"></div><footer>Based on IkSolver.cs, RobotConfig.cs and Form1.cs · Single-frame math only. Entered points are treated as tracked. The app also checks frame history, including sudden palm flips, and uses single-precision arithmetic. A nearby neutral capture can introduce an offset. Commands do not measure physical gear travel.</footer></main>
+<script>
+const $=id=>document.getElementById(id), axes=['Pitch','Yaw'],names=['Elbow','Wrist','Hand','HandTip','Thumb'],labels=['E · Elbow','W · Wrist','J · Hand','H · Hand tip','T · Thumb'],refs=['Neutral','Current'],expected=[null,null]
+$('poses').innerHTML=refs.map((r,i)=>`<section><div class="bar"><h3>${r} <small>${i?'SOLVER':'RAW'}</small></h3><label class="file">Load CSV<input hidden type="file" accept=".csv,text/csv" id="file${i}"></label></div><p id="src${i}"></p><div class="grid"><span>Point</span><span>X</span><span>Y</span><span>Z</span>${labels.map((l,j)=>l+Array.from('XYZ',(a,k)=>`<input aria-label="${r} ${l} ${a}" id="v${i}${j}${k}">`).join('')).join('')}</div><details class="noPrint"><summary>Paste CSV</summary><textarea aria-label="${r} CSV" id="paste${i}"></textarea><button id="apply${i}">Use pasted frame</button></details><div class="warn" id="msg${i}"></div></section>`).join('')
+const keys=['T-pose','IK neutral','Zero trim','Minimum','Maximum','Invert'],defaults=[[90,90],[0,0],[0,0],[40,72],[160,130],[true,true]]
+$('settings').innerHTML='<span>Degrees</span><span>Pitch</span><span>Yaw</span>'+keys.map((l,j)=>l+axes.map((a,k)=>`<input id="s${j}${k}" aria-label="${a} ${l}" type="${j===5?'checkbox':'text'}">`).join('')).join('')
+function put(i,points,title,out=null){
+ points.forEach((p,j)=>p.forEach((v,k)=>$('v'+i+j+k).value=v))
+ $('src'+i).textContent=title;expected[i]=out;$('msg'+i).textContent='';$('paste'+i).value=''
+}
+function example(){
+ put(0,[[-.25,0,2],[0,0,2],[.09,0,2],[.18,0,2],[.06,.07,2]],'Example · straight hand')
+ put(1,[[-.25,0,2],[0,0,2],[.08,.02,2.03],[.16,.04,2.06],[.04,.08,2.01]],'Example · combined bend')
+ defaults.forEach((p,j)=>p.forEach((v,k)=>$('s'+j+k)[j===5?'checked':'value']=v))
+ $('reference').checked=true;$('release').checked=true;$('mp').value=$('my').value='';run()
+}
+function number(x){if(!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(String(x).trim())||!Number.isFinite(+x))throw Error('Enter a finite number in every required cell.');return +x}
+function load(i,s,title){
+ try{
+ let rows=s.trim().split(/\r?\n/).map(r=>r.split(',').map(x=>x.trim())),stage=i?'solver':'raw'
+ function get(st,n){let a=rows.filter(r=>r[2]===st&&r[3]===n);if(a.length!==1||a[0].length!==8)throw Error('Use one Save pose CSV frame.');return a[0]}
+ function pointsFor(source){
+   const points=names.map(n=>get(source,n+'Right').slice(4,7))
+   points.forEach((p,j)=>{
+     if(p.every(x=>!x)&&(j===2||source==='solver'&&j===3))return
+     p.forEach(number)
+   })
+   return points
+ }
+ const hasReference=rows.some(r=>r[2]==='neutral')
+ const pts=pointsFor(!i&&hasReference?'neutral':stage)
+ const noRef=rows.some(r=>r[2]==='reference'&&r[3]==='None')
+ function pair(stage){return rows.some(r=>r[2]===stage)?axes.map(a=>{const x=get(stage,'RWrist'+a)[7];return x===''||x==='NaN'?NaN:number(x)}):null}
+ const out=i?{ik:pair('ik'),delta:pair('delta'),output:pair('output')}:null
+ if(i&&hasReference)put(0,pointsFor('neutral'),title+' · captured neutral')
+ $('reference').checked=!i||hasReference&&!noRef
+ put(i,pts,title,out);run()
+ if(i&&!hasReference&&!noRef)$('msg1').textContent='Older CSV. Load the reference separately for calibrated results.'
+ }catch(e){$('msg'+i).textContent='Import failed. Previous values retained. '+e.message}
+}
+refs.forEach((_,i)=>{$('file'+i).onchange=async e=>{let f=e.target.files[0];if(f){try{load(i,await f.text(),f.name)}catch{$('msg'+i).textContent='Could not read file.'}e.target.value=''}};$('apply'+i).onclick=()=>load(i,$('paste'+i).value,'Pasted CSV')})
+const add=(a,b)=>a.map((x,i)=>x+b[i]),mul=(a,t)=>a.map(x=>x*t),sub=(a,b)=>add(a,mul(b,-1)),dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0),cross=([x,y,z],[u,v,w])=>[y*w-z*v,z*u-x*w,x*v-y*u],len=a=>Math.hypot(...a),unit=a=>mul(a,1/len(a)),rad=Math.PI/180,clip=(x,l,h)=>Math.max(l,Math.min(x,h))
+let html='',digits
+const f=x=>Array.isArray(x)?'('+x.map(f).join(', ')+')':String(+x.toFixed(digits)),deg=x=>Number.isFinite(x)?f(x)+'°':'undefined'
+function start(t,p){html+='<div class="step"><h3>'+t+'</h3><p>'+p+'</p>'}
+function row(eq,calc,val){html+='<div class="row"><div class="eq">'+eq+'</div><div class="calc">'+calc+' = <b>'+val+'</b></div></div>'}
+function frame(i){
+ let [E,W,H,T,B]=names.map((_,j)=>{let p=[0,1,2].map(k=>$('v'+i+j+k).value.trim());if((j===2||i&&j===3)&&p.every(v=>!v))return null;return p.map(number)})
+ const fail=m=>{throw Error(refs[i]+' · '+m)}
+ let a=sub(W,E),t=T&&sub(T,W),h=H&&sub(H,W),b=sub(B,W)
+ if(len(a)<.1||len(W)<.001)fail('Check the camera origin and forearm length (minimum 0.10 m).')
+ let hand=h&&len(h)>=.01&&len(h)<=.22,tip=t&&len(t)>=.03&&len(t)<=.3,agree=hand&&tip?dot(unit(h),unit(t)):-1
+ if(hand&&tip&&agree<.85)tip=false
+ if(!tip)fail('A valid hand tip is required for the worksheet. Check hand length, tip length and agreement.')
+ let d=tip?t:h,F=unit(a),D=unit(d),u=sub(b,mul(D,dot(b,D)))
+ if(len(b)>.22||len(u)<.015)fail('Check thumb placement. Its sideways component must reach 0.015 m and its length must be ≤ 0.22 m.')
+ let ray=unit(W),v=hand?unit(h):D,palm=cross(v,b),view=Math.abs(dot(v,ray))>=.90?'End-on':len(palm)<.015||Math.abs(dot(palm,ray))<=.30*len(palm)?'Edge-on':'Open'
+ if(view!=='Open'&&agree<.94)fail(view+' view requires both hand and tip with dot product ≥ 0.94. The app holds the previous pose.')
+ let c=dot(D,F)
+ if(c<=-.95)fail('Hand and forearm point too far apart for a reliable rotation.')
+ let U=unit(u),k=cross(D,F),q=unit([...k,1+c]),r=q.slice(0,3),w=q[3],m=mul(cross(r,U),2),S=add(U,add(mul(m,w),cross(r,m))),N=unit(cross(F,S))
+ // A and B use the selected endpoint and thumb. C points back to the elbow.
+ const C=mul(a,-1),P=cross(d,b),n=unit(P),R=cross(n,D)
+ const forward=-dot(C,D),side=dot(C,R),height=dot(C,n),rho=Math.hypot(forward,side)
+ const theta=Math.acos(clip(height/len(C),-1,1))/rad,angles=[90-theta,rho<=1e-10*len(C)?NaN:Math.atan2(-side,Math.abs(forward))/rad]
+ const ctrl=[Math.atan2(dot(D,N),Math.hypot(dot(D,F),dot(D,S)))/rad,Math.atan2(dot(D,S),dot(D,F))/rad]
+ start(refs[i]+' frame',view+' view · '+(tip?'Hand tip H':'Hand fallback J replaces H')+'. Positive pitch is extension. Positive yaw is radial deviation.')
+ for(const [label,p,vec] of [['A = '+(tip?'H':'J')+' − W',tip?T:H,d],['B = T − W',B,b],['C = E − W',E,C]])row(label,f(p)+' − '+f(W),f(vec)+' m')
+ row('a = unit(A)',f(d)+' / '+f(len(d)),f(D))
+ row('P = A × B',f(d)+' × '+f(b),f(P))
+ row('n = unit(P)',f(P)+' / '+f(len(P)),f(n))
+ row('r = n × a',f(n)+' × '+f(D),f(R))
+ row('f = -C dot a',f(C)+' dot '+f(mul(D,-1)),f(forward))
+ row('s = C · r',f(C)+' · '+f(R),f(side))
+ row('h = C · n',f(C)+' · '+f(n),f(height))
+ row('θ = acos(h / |C|)','acos('+f(height)+' / '+f(len(C))+')',deg(theta))
+ row('Signed pitch = 90° − θ','90° − '+deg(theta),deg(angles[0]))
+ row('Yaw = atan2(-s, |f|)','atan2('+f(-side)+', '+f(Math.abs(forward))+')',deg(angles[1]))
+ if(!Number.isFinite(angles[1]))html+='<p>Vertical pitch makes yaw undefined. No target can be inferred.</p>'
+ html+='</div>';return {angles,theta,ctrl,F,S,N,W,T,L:len(d),tip}
+}
+function run(){
+ digits=+$('digits').value;html='';$('work').innerHTML='';$('dp').textContent=$('dy').textContent='-'
+ try{
+ let n=$('reference').checked?frame(0):null,a=frame(1),release=$('release').checked,ik=[],cmd=[],ang=[],sat=[]
+ let tr=(name,v,cls='')=>'<tr class="'+cls+'"><td>'+name+'</td>'+v.map(x=>'<td>'+deg(x)+'</td>').join('')+'</tr>'
+ let saved=expected[1],delta=n?sub(a.angles,n.angles):a.angles
+ let table='<table><tr><th>Stage</th><th>Pitch</th><th>Yaw</th></tr>'+tr('GUI IK',a.angles,'val')+(n?tr('Neutral IK',n.angles)+tr('Change Δ',delta)+tr('GUI Angle',delta.map(x=>90+x)):'')
+ let x=delta[0],motion=Math.abs(x)<1e-8?'Neutral':x>0?'Extension':'Flexion'
+ table='<h3>'+motion+' '+deg(Math.abs(x))+'</h3><p>Pitch = 90° − '+deg(a.theta)+' = <b>'+deg(a.angles[0])+'</b></p>'+(n?'<p>Reference angle = 90° + ('+deg(a.angles[0])+' − '+deg(n.angles[0])+') = <b>'+deg(90+x)+'</b></p>':'')+table
+ if(saved?.ik)table+=tr('Saved IK',saved.ik)+tr('IK - saved',sub(a.angles,saved.ik),'warn')
+ if(n&&saved?.delta)table+=tr('Δ − saved Δ',sub(delta,saved.delta))
+ axes.forEach((axis,j)=>{
+ let input=$(j?'my':'mp').value.trim();if(input)try{$(j?'dy':'dp').textContent=deg(number(input)-a.angles[j])}catch{$(j?'dy':'dp').textContent='Invalid'}
+ })
+ if(!Number.isFinite(delta[1])){$('work').innerHTML=html;$('results').innerHTML=table+'</table><p>Yaw undefined at vertical pitch.</p>';return}
+ if(!$('motor').checked){$('work').innerHTML=html;$('results').innerHTML=table+'</table>';return}
+ start('Mapping to controller values','Controller angles use forearm axes and can differ from worksheet angles during combined bends. N0 is the configured IK neutral.')
+ axes.forEach((axis,j)=>{
+ let [t,N,o,l,h]=keys.slice(0,5).map((_,k)=>number($('s'+k+j).value)),sign=$('s5'+j).checked?-1:1
+ if(l<0||h>180||l>h)throw Error('Use ordered servo limits between 0° and 180°.')
+ let change=a.ctrl[j]-(n?n.ctrl[j]:0),offset=t-N+o,raw=N+sign*change,lo=release?-1080:l-offset,hi=release?1080:h-offset,I=clip(raw,lo,hi),C=clip(I+offset,l,h)
+ ik.push(I);cmd.push(C);ang.push((I-N)*sign+(n?n.ctrl[j]:0))
+ if(I!==raw||C!==I+offset)sat.push(axis)
+ row(axis+' controller change',deg(a.ctrl[j])+(n?' - ('+deg(n.ctrl[j])+')':' (no reference)'),deg(change))
+ if(n)row('GUI Angle = 90 + signed change','90 + ('+deg(delta[j])+')',deg(90+delta[j]))
+ row('Offset = T-pose − N0 + trim',f(t)+' − ('+f(N)+') + ('+f(o)+')',deg(offset))
+ row('Mapped = clip(N0 + sign x controller change, lo, hi)','clip('+f(N)+' + ('+sign+')('+f(change)+'), '+f(lo)+', '+f(hi)+')',deg(I))
+ if(n)row('Command = clip(mapped + offset, min, max)','clip('+f(I)+' + ('+f(offset)+'), '+l+', '+h+')',deg(C))
+ })
+ html+='</div>'
+ table+=tr('Mapped',ik)
+ if(saved?.output)table+=tr('Saved mapped',saved.output)+tr('Mapped − saved',sub(ik,saved.output))
+ if(!n){$('work').innerHTML=html;$('results').innerHTML=table+'</table><p>No neutral reference. Only the measured IK and mapping are available.</p>';return}
+ start('Forward kinematics','Undo controller inversion and restore the reference in controller coordinates. F is the forward forearm axis. S is the thumb-side axis after shortest rotation from a to F. N = F × S. The app uses calibrated hand length.')
+ row('F, S, N','Current axes',[a.F,a.S,a.N].map(f).join(', '))
+ let [p,y]=ang.map(x=>x*rad),A=mul(a.F,Math.cos(y)),B=mul(a.S,Math.sin(y)),G=add(A,B),D=add(mul(G,Math.cos(p)),mul(a.N,Math.sin(p))),tip=add(a.W,mul(D,n.L)),err=a.T?len(sub(tip,a.T))*1000:null
+ row('Controller angles before inversion',f(sub(ang,n.ctrl))+' + '+f(n.ctrl),f(ang))
+ row('G = F cos Y + S sin Y',f(A)+' + '+f(B),f(G))
+ row('D′ = G cos P + N sin P',f(mul(G,Math.cos(p)))+' + '+f(mul(a.N,Math.sin(p))),f(D))
+ row('H′ = W + ‖H₀ − W₀‖ D′',f(a.W)+' + '+f(n.L)+' × '+f(D),f(tip)+' m')
+ if(err!==null)row('Tip error = 1000 ‖H′ − H‖','1000 ‖'+f(tip)+' − '+f(a.T)+'‖',f(err)+' mm')
+ $('work').innerHTML=html+'</div>'
+ $('results').innerHTML=table+tr('Predicted command',cmd)+'</table><p>'+(release?'Released mapping · ±1080°':'Mechanical mapping limits active')+(sat.length?' · <span class="warn">'+sat.join(' and ')+' limited</span>':'')+'</p>'+
+ '<svg viewBox="0 0 440 118" role="img" aria-label="Servo targets within configured limits">'+cmd.map((x,j)=>{let l=+$('s3'+j).value,h=+$('s4'+j).value,X=v=>24+392*v/180;return `<g transform="translate(0,${j*58})" font-family="monospace" font-size="13" fill="#abc1c3"><text x="24" y="16">${axes[j]} ${l}° - ${h}°</text><text x="416" y="16" text-anchor="end" fill="#84efcb">${deg(x)}</text><path d="M24 35H416" stroke="#38575d" stroke-width="5"/><path d="M${X(l)} 35H${X(h)}" stroke="#62bfa4" stroke-width="5"/><path d="M220 25v20" stroke="#ffc373"/><circle cx="${X(x)}" cy="35" r="7" fill="#f7efd9"/></g>`}).join('')+'</svg><p>Full scale 0-180° · amber mark at 90°</p><h3>Reconstructed tip</h3><div class="eq"><b>'+f(tip)+' m</b></div><p>'+(err===null?'No measured tip for comparison.':'Distance from measured tip <b>'+f(err)+' mm</b>')+(!a.tip?' · Hand fallback':'')+'</p>'
+ }catch(e){$('results').textContent=e.message}
+}
+document.addEventListener('input',e=>{let m=e.target.id.match(/^v([01])/);if(m){expected[m[1]]=null;$('src'+m[1]).textContent='Manual coordinates'}if(e.target.type!=='file'&&e.target.tagName!=='TEXTAREA')run()})
+function sample(x){example();const c=Math.cos(x*rad),s=Math.sin(x*rad);put(1,[[-.25,0,2],[0,0,2],[.09*c,0,2+.09*s],[.18*c,0,2+.18*s],[.06*c,.07,2+.06*s]],'Sample pitch '+x+' degrees');run()}
+$('ext').onclick=()=>sample(30);$('flex').onclick=()=>sample(-30);$('straight').onclick=()=>sample(0)
+$('example').onclick=example;sample(30)
+</script></html>
