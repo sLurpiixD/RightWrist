@@ -11,7 +11,7 @@ This Windows application tracks the right forearm and hand with Kinect v2, calcu
 3. [Verify pitch and yaw](#verify-pitch-and-yaw) with **Check IK** before connecting the servos.
 4. [Check the hardware configuration](#check-the-hardware-configuration) for your controller.
 
-The GUI uses `atan2` for the displayed angles as of the post-defense update. The servo target is a command. The software does not measure the robot’s physical wrist angle.
+Wrist extension is positive and flexion is negative. The servo target is a command. The software does not measure the robot’s physical wrist angle.
 
 ## Team
 
@@ -34,6 +34,18 @@ git lfs fsck
 Open `RightWrist.sln`, select **Release | Any CPU** and build. Start the app with the serial port disconnected and **Enable Angle Output** unchecked. Build output goes to `Kinect V2 Joint Tracking/bin/Demos`. Keep the native DLLs beside the EXE. A missing Microsoft.Kinect reference usually means the SDK is missing or Visual Studio needs reopening after installation. If an Emgu DLL opens as a small text pointer, check the output of `git lfs pull` before rebuilding.
 
 ## Verify pitch and yaw
+
+Download [RightWrist-Calculator.html](RightWrist-Calculator.html) and open it locally in a browser. Try the three example poses with a straight neutral reference.
+
+| Pose | θ | Signed pitch | Display angle |
+| --- | ---: | ---: | ---: |
+| Extension | 60° | +30° | 120° |
+| Straight | 90° | 0° | 90° |
+| Flexion | 120° | −30° | 60° |
+
+Let A point from wrist to hand tip, B from wrist to thumb, and C from wrist to elbow. The hand normal is **P = A × B**. The calculator measures θ between P and C and computes **pitch = 90° − θ**. The GUI computes the same angle with `atan2(p, Ch)`, where p is the signed component of C along P and Ch is the length of C projected onto the hand plane. Reversing the cross product flips the pitch sign.
+
+Use the current main branch for this correction. The v1.0.0 release is an earlier snapshot.
 
 Choose **Check IK** to capture one frame. Use the **CURRENT** joint coordinates and compare your manual calculation with **IK (current)**. The GUI uses the two-argument arctangent in [Form1.cs](Kinect%20V2%20Joint%20Tracking/kinecttouch/Form1.cs). Search for **Atan2Angles** to inspect the projections and sign convention.
 
