@@ -35,7 +35,17 @@ Open `RightWrist.sln`, select **Release | Any CPU** and build. Start the app wit
 
 ## Verify pitch and yaw
 
-Download [RightWrist-Calculator.html](RightWrist-Calculator.html) and open it locally in a browser. Try the three example poses with a straight neutral reference.
+Download either HTML file and open it locally in a browser. Both work offline.
+
+| Tool | Pitch | Yaw | Use |
+| --- | --- | --- | --- |
+| [Manual calculator](Right-Wrist-Manual-Calculator.html) | acos | acos | Follow the derivation step by step from four joint coordinates |
+| [Pose calculator](RightWrist-Calculator.html) | acos | atan2 | Compare neutral and current poses or load a saved CSV |
+| Windows GUI (Check IK) | atan2 | atan2 | Inspect a tracked frame |
+
+For the manual calculator, enter the **CURRENT** hand tip, thumb, wrist and elbow coordinates from **Check IK**. Compare the results with **IK (current)** before neutral subtraction. The manual method uses the projected forearm length to compute yaw. When that length is zero, yaw is undefined.
+
+Try the three examples in the pose calculator with a straight neutral reference.
 
 | Pose | θ | Signed pitch | Display angle |
 | --- | ---: | ---: | ---: |
