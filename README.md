@@ -15,7 +15,7 @@ Wrist extension is positive and flexion is negative. The servo target is a comma
 
 ## Team
 
-Kenneth Aldrin C. Contridas developed the wrist software from a template shared by classmates. Charlie C. Reposar Jr. derived the inverse kinematics equations. Rohanne James T. Paquibot designed and fabricated the mechanical wrist. Shan Andrei G. Perez and Xainna Anne Zellenne L. Bascon handled testing and documentation.
+sLurpiixD developed the wrist software from a template shared by classmates. C.C.R. Jr. derived the inverse kinematics equations. R.J.T.P. designed and fabricated the mechanical wrist. S.A.G.P. and X.A.Z.L.B. handled testing and documentation.
 
 See [credits and acknowledgments](CREDITS.md) for the tools and project background.
 

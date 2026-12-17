@@ -1,7 +1,7 @@
-// Right Wrist software by Kenneth Aldrin C. Contridas, adapted from a template shared by classmates.
-// IK derivation by Charlie C. Reposar Jr.
-// Mechanical design and fabrication by Rohanne James T. Paquibot.
-// Testing and documentation by Shan Andrei G. Perez and Xainna Anne Zellenne L. Bascon.
+// Right Wrist software by sLurpiixD, adapted from a template shared by classmates.
+// IK derivation by C.C.R. Jr.
+// Mechanical design and fabrication by R.J.T.P.
+// Testing and documentation by S.A.G.P. and X.A.Z.L.B.
 // See CREDITS.md for acknowledgments.
 using System;
 using System.ComponentModel;
