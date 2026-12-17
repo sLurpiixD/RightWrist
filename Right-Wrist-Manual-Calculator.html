@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Right wrist | Manual computation</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f4ee;color:#12383a;font:16px/1.5 "Segoe UI",sans-serif}main{max-width:1100px;margin:auto;padding:34px 4%}header,.bar,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}small,.tag{font:bold 12px/1.4 "Consolas",monospace;letter-spacing:1.5px;text-transform:uppercase;color:#146a66}h1,h2,p{margin:0}h1{font:500 clamp(34px,5vw,52px)/1.18 Georgia,serif;letter-spacing:-1.4px;margin:6px 0}h2{font-size:20px}p{color:#456364;font-size:14px}button,select,input{font:inherit;color:inherit;border:1px solid #b4cac4;background:white;border-radius:5px;padding:8px 12px}button,select{cursor:pointer}button:hover,button:first-child{background:#124948;color:white}button:focus-visible,input:focus,select:focus{outline:3px solid #dc9d37}section{border-top:1px solid #b4c4bd;padding:20px 0;margin-top:15px}.top{display:grid;grid-template-columns:1.6fr 1fr;gap:24px;margin:24px 0}.inputs{background:#fff;padding:20px;border:1px solid #dce3db;border-radius:9px}.grid{display:grid;grid-template-columns:1.35fr repeat(3,1fr);gap:9px;align-items:center;margin:15px 0}.grid b{font-size:14px}.grid span{text-align:center;font:600 14px Consolas,monospace}.grid input{width:100%;min-width:0;font:15px Consolas,monospace;padding:9px 5px;text-align:center;background:#fafbf8}.results{background:#103c3d;color:#fffdf5;border-radius:9px;padding:24px;display:flex;flex-direction:column;justify-content:space-between;gap:14px}.results small{color:#a5dcd0}.results p{color:#d2e5df}.results output{display:block;color:#97f4d2;font:500 clamp(28px,4vw,43px)/1.3 Consolas,monospace;overflow-wrap:anywhere}.results div+div{border-top:1px solid #41706b;padding-top:14px}#yaw{color:#ffcf83}.note{border-left:3px solid #ce9036;padding:6px 12px;background:#faf0dc;color:#64481f}.step{border-bottom:1px solid #d9ded6;padding:13px 0;display:grid;grid-template-columns:31% 1fr;gap:15px;break-inside:avoid}.eq{font:19px/1.5 Georgia,serif}.math{font:14px/1.7 Consolas,monospace;overflow-wrap:anywhere}.math b{color:#006c61}a{color:#006c61}footer{font-size:13px;color:#446564;padding-top:20px}#error{color:#ffdc94}label{font-size:14px}select{padding:4px} @media(max-width:760px){main{padding:20px 12px}.top,.step{grid-template-columns:1fr;gap:10px}.grid{gap:5px}.inputs{padding:12px}.grid b{font-size:12px}.grid input{font-size:14px}.step{gap:4px}.results{padding:18px}.actions{gap:6px}}@media print{body{background:white}main{padding:0}.actions,select,label{display:none}.results,.results output,.results p,.results small,#yaw,#error{background:white;color:#12383a}.results{border:1px solid #ccc}.top{grid-template-columns:1.6fr 1fr;gap:8px}.step{grid-template-columns:30% 1fr;padding:7px 0}.math{font-size:11px}.eq{font-size:15px}.grid input{font-size:12px;padding:3px}.bar,h2{break-after:avoid}.results output{font-size:26px}}
+</style>
+<main>
+<header><div><small>Right wrist &nbsp; / &nbsp; Manual computation</small><h1>Pitch &amp; yaw calculator</h1></div><div class="actions"><button id="example">Load example</button><button id="clear">Clear</button><button onclick="window.print()">Print / PDF</button></div></header>
+<p>Enter all four points from one pose in the same coordinate system. Results update as you type.</p>
+<div class="top"><div class="inputs"><div class="bar"><h2>Joint coordinates</h2><label>Decimals <select id="digits"><option>3</option><option selected>6</option><option>9</option></select></label></div>
+<div class="grid" id="grid"><b>Point</b><span>X</span><span>Y</span><span>Z</span></div>
+<p>Use the same unit for all coordinates. Only displayed values are rounded.</p></div>
+<div class="results" aria-live="polite"><small id="status">Example pose</small><div>Pitch<output id="pitch">—</output><p>90° − θ<sub>PC</sub></p></div><div>Yaw<output id="yaw">—</output><p>θ<sub>YC</sub> − 90°</p></div><p id="error"></p></div></div>
+<p class="note"><strong>Pitch convention.</strong> Extension is positive, flexion is negative, and a straight wrist gives 0°. Yaw retains Y = P × A and θ<sub>YC</sub> − 90°.</p>
+<div id="work"></div>
+<footer>Based on <a href="https://docs.google.com/document/d/1nHcfUqo9an7Nw7UaR0ttNG6ExdLYWoVpGv96w5A9xWo/edit?tab=t.0">Mathematical Concept, pp. 15–17</a>. All inverse cosines return degrees. The calculator works offline.</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id), names=['H · Hand tip','T · Thumb','W · Wrist','E · Elbow'],axes=['X','Y','Z']
+names.forEach((name,i)=>{ $('grid').insertAdjacentHTML('beforeend','<b>'+name+'</b>'+axes.map((axis,j)=>'<input autocomplete="off" aria-label="'+name+' '+axis+'" id="v'+(3*i+j)+'">').join('')) })
+const fields=Array.from({length:12},(_,i)=>$('v'+i)),sub=(a,b)=>a.map((v,i)=>v-b[i]),dot=(a,b)=>a.reduce((t,v,i)=>t+v*b[i],0),len=a=>Math.hypot(...a),cross=([x,y,z],[u,v,w])=>[y*w-z*v,z*u-x*w,x*v-y*u],rad=Math.PI/180
+const acos=x=>{if(!Number.isFinite(x)||Math.abs(x)>1+1e-8)throw Error('The inverse cosine is unstable for this pose. Check the coordinates.');return Math.acos(Math.min(1,Math.max(-1,x)))/rad}
+let demo=true
+function run(){
+ const d=+$('digits').value, f=x=>Math.abs(x)<1e-13?'0':Math.abs(x)<10**(-d+1)&&x!==0?x.toExponential(4):String(+x.toFixed(d)),deg=x=>(Math.abs(x)<.5*10**(-d)?'0':f(x))+'°',vec=a=>'('+a.map(f).join(', ')+')',mul=(x,y)=>'('+f(x)+')('+f(y)+')'
+ let html=''
+ function start(n,title){html+='</section><section><small>Step '+n+'</small><h2>'+title+'</h2>'}
+ function row(eq,calc,result){html+='<div class="step"><div class="eq">'+eq+'</div><div class="math">'+calc+'<br><b>= '+result+'</b></div></div>'}
+ function norm(k,a){row('|'+k+'|','√['+a.map(x=>'('+f(x)+')²').join(' + ')+']',f(len(a)))}
+ function product(k,l,m,a,b,c){
+  row(k+' = '+l+' × '+m,vec(a)+' × '+vec(b),vec(c))
+  for(let i=0;i<3;i++){
+   const j=(i+1)%3,t=(i+2)%3
+   row(k+'<sub>'+axes[i].toLowerCase()+'</sub>',mul(a[j],b[t])+' − '+mul(a[t],b[j]),f(c[i]))
+  }
+  norm(k,c)
+ }
+ function inner(k,a,b){row(k+' · C',a.map((x,i)=>mul(x,b[i])).join(' + '),f(dot(a,b)))}
+ $('pitch').textContent=$('yaw').textContent='—';$('error').textContent='';$('status').textContent=demo?'Example pose':'Entered pose'
+ try{
+  let v=fields.map(e=>{let s=String(e.value).trim();if(!s)throw Error('Enter all 12 coordinates.');if(!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(s)||!Number.isFinite(+s)||Math.abs(+s)>1e30)throw Error('Check the number in '+e.getAttribute('aria-label')+'.');return +s})
+  let H=v.slice(0,3),T=v.slice(3,6),W=v.slice(6,9),E=v.slice(9),A=sub(H,W),B=sub(T,W),C=sub(E,W)
+  start('01','Vectors from the wrist')
+  ;[H,T,E].forEach((pt,i)=>row('ABC'[i]+' = '+'HTE'[i]+' − W',vec(pt)+' − '+vec(W)+' &nbsp; [ '+(3*i+1)+'–'+(3*i+3)+' ]',vec([A,B,C][i])))
+  norm('C',C)
+  if(!len(C))throw Error('Elbow and wrist coincide. The forearm direction is undefined.')
+  if(!len(A)||!len(B))throw Error('The hand tip and thumb must each be distinct from the wrist.')
+  const P=cross(A,B)
+  start('02','Pitch · palm normal')
+  product('P','A','B',A,B,P)
+  if(len(P)<=1e-12*len(A)*len(B))throw Error('The hand tip, thumb and wrist are collinear. The palm normal is undefined.')
+  inner('P',P,C)
+  const pc=dot(P,C)/(len(P)*len(C)),theta=acos(pc),p=90-theta
+  row('θ<sub>PC</sub> = cos⁻¹[(P · C) / (|P| |C|)]','cos⁻¹['+f(dot(P,C))+' / '+mul(len(P),len(C))+'] = cos⁻¹('+f(pc)+')',deg(theta))
+  row('Pitch = 90° − θ<sub>PC</sub>','90° − '+deg(theta),deg(p));$('pitch').textContent=deg(p)
+  const Y=cross(P,A),ch=len(C)*Math.cos(p*rad)
+  start('03','Yaw · projected forearm')
+  product('Y','P','A',P,A,Y)
+  row('C<sub>h</sub> = |C| cos(Pitch)',f(len(C))+' × cos('+deg(p)+')',f(ch))
+  if(ch<=len(C)*1e-10||len(cross(P,C))<=1e-10*len(P)*len(C))throw Error('Yaw is undefined at vertical pitch because the projected forearm has zero length.')
+  inner('Y',Y,C)
+  const yc=dot(Y,C)/(len(Y)*ch),phi=acos(yc)
+  row('θ<sub>YC</sub> = cos⁻¹[(Y · C) / (|Y| C<sub>h</sub>)]','cos⁻¹['+f(dot(Y,C))+' / '+mul(len(Y),ch)+'] = cos⁻¹('+f(yc)+')',deg(phi))
+  row('Yaw = θ<sub>YC</sub> − 90°',deg(phi)+' − 90°',deg(phi-90));$('yaw').textContent=deg(phi-90)
+ }catch(e){$('error').textContent=e.message}
+ $('work').innerHTML=html.slice(10)+(html?'</section>':'')
+}
+function fill(values){demo=!!values;fields.forEach((el,i)=>el.value=values?values[i]:'');run()}
+fields.forEach(el=>el.oninput=()=>{demo=false;run()})
+$('digits').onchange=run;$('example').onclick=()=>fill([.16,.04,2.06,.04,.08,2.01,0,0,2,-.25,0,2]);$('clear').onclick=()=>{fill(null);fields[0].focus()};$('example').onclick()
+</script></html>
+
+
